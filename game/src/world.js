@@ -48,6 +48,11 @@ const SIGHTS = [
   { id: 'falls', name: 'Fernveil Falls', kind: 'falls', x: 1290, y: 1330, lift: 205 },
   { id: 'tower', name: 'Old Watchtower', kind: 'tower', x: 3790, y: 1545, lift: 335 },
 ];
+/**
+ * The Smugglers' Cave: a ring of rock with a roof, open towards `turn`. `ring` is how far out its walls stand. It is on nobody's map
+ * until it is found.
+ */
+const CAVE = { id: 'cave', name: "Smugglers' Cave", kind: 'cave', x: 1720, y: 870, lift: 175, turn: 1.25, ring: 96, wall: 31, gap: 0.62, chest: { x: 1720 - 44 * Math.cos(1.25), y: 870 - 44 * Math.sin(1.25) } };
 /** The cliff the water falls from, on the pond's far shore; `turn` is the way it looks. The tower's door looks to the harbour. */
 const CLIFF = { x: 1166, y: 1231, turn: Math.atan2(80, 100) };
 /** The two small stalls: `turn` is the way their counter looks. */
@@ -231,6 +236,7 @@ function createWorld() {
   for (const s of STALLS) addSolid(s.x, s.y, 40, 34);
   addSolid(SIGHTS[1].x, SIGHTS[1].y, 54, 54); // the watchtower
   for (const along of [-105, -40, 40, 105]) addSolid(CLIFF.x - Math.sin(CLIFF.turn) * along, CLIFF.y + Math.cos(CLIFF.turn) * along, 58, 58);
+  for (let a = CAVE.gap; a < TAU - CAVE.gap + 0.01; a += (TAU - CAVE.gap * 2) / 11) addSolid(CAVE.x + Math.cos(CAVE.turn + a) * CAVE.ring, CAVE.y + Math.sin(CAVE.turn + a) * CAVE.ring, CAVE.wall, CAVE.wall);
 
   // ---- scenery
   const props = [];
@@ -264,6 +270,7 @@ function createWorld() {
   const inCourt = (p) => p.x > 4070 && p.x < 4480 && p.y > 1035 && p.y < 1400;
   // Nothing grows through the sights, or between them and those who come to see them.
   const inSight = (p) => Math.hypot(p.x - CLIFF.x, p.y - CLIFF.y) < 175 || Math.hypot(p.x - SIGHTS[1].x, p.y - SIGHTS[1].y) < 125 || STALLS.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < 80)
+    || Math.hypot(p.x - CAVE.x, p.y - CAVE.y) < 160 || Math.hypot(p.x - CAVE.x - Math.cos(CAVE.turn) * 190, p.y - CAVE.y - Math.sin(CAVE.turn) * 190) < 110 // the cave, and the way in
     || Math.hypot(p.x - 1410, p.y - 1310) < 245 || Math.hypot(p.x - 2395, p.y - 1365) < 40 || (p.x > 2190 && p.x < 2340 && p.y > 1590 && p.y < 1800) || (p.kind === 'cactus' && Math.hypot(p.x - 3630, p.y - 1290) < 150); // the pond's near shore, and the first look at each harbour
   for (let i = props.length - 1; i >= 0; i--) if (inCourt(props[i]) || inSight(props[i])) props.splice(i, 1);
   const girth = Object.fromEntries(Object.values(SCENERY).flatMap((s) => [...s.inner, ...s.shore]).map(([kind, r]) => [kind, r]));
@@ -305,7 +312,7 @@ function createWorld() {
 
   // ---- the lie of the land: hills inland, level ground wherever something is built
   const level = [
-    { x: 1900, y: 1480, r: 330 }, { x: 4270, y: 980, r: 250 }, { x: VOLCANO.x, y: VOLCANO.y, r: 340 }, { x: SIGHTS[1].x, y: SIGHTS[1].y, r: 90 }, { x: CLIFF.x, y: CLIFF.y, r: 130 },
+    { x: 1900, y: 1480, r: 330 }, { x: 4270, y: 980, r: 250 }, { x: VOLCANO.x, y: VOLCANO.y, r: 340 }, { x: SIGHTS[1].x, y: SIGHTS[1].y, r: 90 }, { x: CLIFF.x, y: CLIFF.y, r: 130 }, { x: CAVE.x, y: CAVE.y, r: 150 },
     ...BEACONS.map((b) => ({ x: b.x, y: b.y - 20, r: 80 })), ...PONDS.map((p) => ({ x: p.x, y: p.y, r: p.rx + 30 })),
   ];
   /** Height of the bare ground over the sea; below zero it is sea bed. */
@@ -358,7 +365,7 @@ function createWorld() {
   const isBlocked = (x, y, radius) => solidsNear(x, y).some((s) => Math.hypot((x - s.x) / (s.rx + radius), (y - s.y) / (s.ry + radius)) < 1);
 
   return {
-    islands, islandById, docks, dockById, roads, lava, ponds: PONDS, houses: HOUSES, beacons: BEACONS, braziers: BRAZIERS, landmarks: [...LANDMARKS, ...SIGHTS], sights: SIGHTS, cliff: CLIFF, stalls: STALLS, volcano: VOLCANO, deck: DECK,
+    islands, islandById, docks, dockById, roads, lava, ponds: PONDS, houses: HOUSES, beacons: BEACONS, braziers: BRAZIERS, landmarks: [...LANDMARKS, ...SIGHTS], sights: [...SIGHTS, CAVE], cave: CAVE, cliff: CLIFF, stalls: STALLS, volcano: VOLCANO, deck: DECK,
     props, decals, reefs, islandAt, nearestIsland, dockAt, isWalkable, isSea, inLava, nearRoad, pushOut, isBlocked, heightAt, footingAt,
   };
 }

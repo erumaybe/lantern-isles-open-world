@@ -39,6 +39,11 @@ function createAtmosphere(scene, world, lampPosts, halo) {
     add(SMOKE, cliff.x + Math.cos(cliff.turn) * out - Math.sin(cliff.turn) * side, ground(cliff.x, cliff.y) - 4, cliff.y + Math.sin(cliff.turn) * out + Math.cos(cliff.turn) * side, 34, 0.24);
   }
   for (const p of world.props) if (p.kind === 'bush' && random() < 0.5) add(FIREFLY, p.x + 16, ground(p.x, p.y) + 24 + random() * 22, p.y + 12, 3.4, 0.4 + random() * 0.6);
+  // More along the paths one walks by night: round the harbour, the village green and the cave.
+  for (const [x, y, wide, count] of [[2420, 1470, 230, 22], [1900, 1540, 260, 22], [world.cave.x, world.cave.y + 120, 200, 14], [1050, 1840, 200, 12], [880, 960, 200, 12]]) for (let i = 0; i < count; i++) {
+    const [px, py] = [x + (random() - 0.5) * wide * 2, y + (random() - 0.5) * wide * 1.4];
+    if (world.isWalkable(px, py)) add(FIREFLY, px, ground(px, py) + 14 + random() * 40, py, 3.4, 0.4 + random() * 0.6);
+  }
   const v = world.volcano;
   for (let i = 0; i < 90; i++) add(EMBER, v.x + (random() - 0.5) * 90, ground(v.x, v.y) + v.height - 34, v.y + (random() - 0.5) * 90, 5 + random() * 6, 0.09 + random() * 0.1);
   for (const l of world.lava) for (let i = 2; i < l.points.length; i += 2) add(EMBER, l.points[i][0], ground(...l.points[i]) + 3, l.points[i][1], 2.6 + random() * 2, 0.16 + random() * 0.14);

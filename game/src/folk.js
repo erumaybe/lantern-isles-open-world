@@ -16,7 +16,7 @@ const FOLK = [
 ];
 
 /** Each quest is 'new', 'active' or 'done'. */
-const createTasks = () => ({ key: 'new', slimes: 'new', parcel: 'new', shells: 'new', frames: 'new', glass: 'new', iron: 'new', slimesBeaten: 0 });
+const createTasks = () => ({ key: 'new', slimes: 'new', parcel: 'new', shells: 'new', frames: 'new', glass: 'new', iron: 'new', slimesBeaten: 0, chain: Isles.createChains() });
 
 function finish(game, text) {
   game.sounds.push('quest');
@@ -187,7 +187,9 @@ function questLines(game) {
   if (tasks.parcel === 'active') lines.push({ text: 'Merchant: deliver parcel 0/1', done: false, at: PILGRIM });
   const shells = shellQuestLine(game);
   if (shells) lines.push(shells);
-  lines.push(...cargoLines(game));
+  lines.push(...cargoLines(game), ...Isles.chainLines(game));
+  const chart = Isles.chartLine(game);
+  if (chart) lines.push(chart);
   return lines;
 }
 

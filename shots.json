@@ -1,6 +1,6 @@
 [
-  { "name": "1-lantern-night.jpg", "query": "?shot=lantern&seed=1&quality=ultra" },
-  { "name": "2-storm-herald.jpg", "query": "?shot=herald&seed=1&quality=ultra" },
-  { "name": "3-storm-sail.jpg", "query": "?shot=storm&seed=1&quality=ultra" },
-  { "name": "4-fishing.jpg", "query": "?shot=fishing&seed=1&quality=ultra" }
+  { "name": "1-dawnkeeper.jpg", "query": "?shot=ceremony&seed=1&quality=ultra" },
+  { "name": "2-dawn-over-fernhollow.jpg", "query": "?shot=finale&seed=1&quality=ultra" },
+  { "name": "3-smugglers-cave.jpg", "query": "?shot=cave&seed=1&quality=ultra" },
+  { "name": "4-old-fens-quest.jpg", "query": "?shot=chain&seed=1&quality=ultra" }
 ]

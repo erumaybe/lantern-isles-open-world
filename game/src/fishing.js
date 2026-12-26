@@ -87,6 +87,7 @@ function stepFishing(game, controls, dt) {
 function land(game, f, fish, stop) {
   const { bag } = game.player;
   bag.fish += 1;
+  game.stats.fish += 1;
   game.catchWorth += fish.worth;
   bag.glimmer += fish.glimmer ?? 0;
   game.lastCatch = { fish: f.fish, at: game.time };

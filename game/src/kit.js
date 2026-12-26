@@ -113,15 +113,48 @@ function outfit(material, { sway = 0, window = true, upright = false, rustle = f
 }
 
 const solid = outfit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+/** The same skin for what is drawn many at once: a material shared by both kinds would be set up anew at every change between them. */
+const solidMany = outfit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 const leafy = outfit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.02, rustle: true });
 /** The same for trees far off, without the play of light, which costs a slow computer more than it shows. */
 const leafyFar = outfit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.02 });
 const grassy = outfit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.16, window: false, upright: true });
 const plain = outfit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { window: false });
+const plainMany = outfit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { window: false });
 /** Lit from within: windows and lamps, dimmer by day. */
 const lamplight = outfit(new THREE.MeshBasicMaterial({ vertexColors: true }));
 /** Lava, embers and the sun disc: always bright. */
 const fire = outfit(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+
+/**
+ * One mesh for each skin out of many still models: every part of `models` that shares a material and a square of the world (`cell` wide;
+ * 0 for no squares) becomes one draw. The models themselves are not needed afterwards.
+ */
+function fuse(models, cell = 0) {
+  const heaps = new Map();
+  for (const model of models) {
+    model.updateMatrixWorld(true);
+    model.traverse((o) => {
+      if (!o.isMesh || !o.visible) return;
+      const at = cell > 0 ? `${Math.floor(model.position.x / cell)}/${Math.floor(model.position.z / cell)}` : '';
+      const key = `${o.material.uuid}/${o.castShadow}/${at}`;
+      if (!heaps.has(key)) heaps.set(key, { material: o.material, shadow: o.castShadow, parts: [] });
+      heaps.get(key).parts.push((o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld));
+    });
+  }
+  return [...heaps.values()].map(({ material, shadow, parts }) => {
+    const mesh = new THREE.Mesh(merged(parts), material);
+    mesh.castShadow = mesh.receiveShadow = shadow;
+    return mesh;
+  });
+}
+/** Tells three.js that a thing never moves, which saves it working out where it is every frame. */
+function settle(o) {
+  o.updateMatrix();
+  o.updateMatrixWorld(true);
+  o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;
+  return o;
+}
 
 const place = new THREE.Matrix4();
 const turn = new THREE.Euler();
@@ -189,6 +222,21 @@ function stem(points, from, to, steps = 6, sides = 7) {
   return g;
 }
 
+function merged(parts) {
+  if (parts.length === 0) return null;
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'color']) {
+    const all = new Float32Array(parts.reduce((n, g) => n + g.attributes[name].array.length, 0));
+    let from = 0;
+    for (const g of parts) {
+      all.set(g.attributes[name].array, from);
+      from += g.attributes[name].array.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(all, 3));
+  }
+  return out;
+}
+
 function createKit() {
   const body = [];
   const glow = [];
@@ -230,20 +278,6 @@ function createKit() {
     (lit ? glow : body).push(part);
     return kit;
   }
-  const merged = (parts) => {
-    if (parts.length === 0) return null;
-    const out = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal', 'color']) {
-      const all = new Float32Array(parts.reduce((n, g) => n + g.attributes[name].array.length, 0));
-      let from = 0;
-      for (const g of parts) {
-        all.set(g.attributes[name].array, from);
-        from += g.attributes[name].array.length;
-      }
-      out.setAttribute(name, new THREE.BufferAttribute(all, 3));
-    }
-    return out;
-  };
   const kit = {
     add,
     build: () => ({ body: merged(body), glow: merged(glow) }),
@@ -319,5 +353,5 @@ const shapes = {
   }),
 };
 
-Object.assign(Isles, { shared, outfit, enrich, dress, setRich, smooth, createKit, shapes, solid, leafy, leafyFar, grassy, plain, lamplight, fire });
+Object.assign(Isles, { shared, outfit, enrich, dress, setRich, smooth, createKit, shapes, fuse, settle, solid, solidMany, plainMany, leafy, leafyFar, grassy, plain, lamplight, fire });
 })();

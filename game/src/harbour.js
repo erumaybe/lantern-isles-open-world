@@ -86,7 +86,7 @@ function marlowTalk(game) {
 function suliTalk(game) {
   const options = cargoOptions(game, 'suli');
   const text = options.length > 0 ? 'I blow the glass for every beacon. But glass wants frames, and a boat to carry it!' : game.tasks.glass === 'active' ? 'Mind the waves with my glass! Ondra waits by the west dock of Cinderpeak.' : 'Keep near the beacons after dark. My glass holds their light in, and the shades out.';
-  return { text, options: [...options, goodbye('Farewell')] };
+  return { text, options: [...Isles.pearsOption(game), ...options, goodbye('Farewell')] };
 }
 
 function ondraTalk(game) {

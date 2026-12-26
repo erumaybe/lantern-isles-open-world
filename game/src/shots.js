@@ -19,6 +19,17 @@ function playUntil(game, done, controls = () => ({})) {
 }
 const towards = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 
+/** The marks of a long voyage, for the ending's numbers. */
+function voyaged(game) {
+  Object.assign(game.stats, { earned: 486, fish: 7, shells: 6, crates: 3, flares: 14, foes: 27, water: 1, pears: 1 });
+  Object.assign(game.tasks, { key: 'done', slimes: 'done', parcel: 'done', shells: 'done', frames: 'done', glass: 'done' });
+  for (const [who, step] of Object.entries({ wren: 2, tilda: 3, bram: 3, fen: 2 })) game.tasks.chain[who].step = step;
+  game.player.bag.shards = game.stars = 6;
+  for (const id of ['falls', 'tower', 'cave']) game.found.add(id);
+  game.quests.wonAt = 1493;
+  game.quests.firstNight = false;
+}
+
 const only = (game, keep) => (game.creatures = game.creatures.filter(keep));
 
 const SCENES = {
@@ -184,7 +195,84 @@ const SCENES = {
     game.quests.clock = clock;
     play(game, 0.01, { interact: true });
     play(game, 1, {});
-    return {};
+    return { ending: { ...Isles.startEnding(game), stage: 'ceremony', at: 7, total: 24 } };
+  },
+  /** The ending's film: the dawn over Fernhollow. */
+  finale(game) {
+    const { ending } = SCENES.won(game);
+    game.effects.particles = [];
+    return { ending: { ...ending, stage: 'film', at: 14.6, total: 14.6 } };
+  },
+  /** The villagers name the hero Dawnkeeper, at the end of a full voyage. */
+  ceremony(game) {
+    const { ending } = SCENES.won(game);
+    voyaged(game);
+    ending.at = 5.6;
+    for (let i = 0; i < 40; i++) Isles.stepEnding(game, ending, 1 / 30);
+    return { ending };
+  },
+  stats(game) {
+    const { ending } = SCENES.won(game);
+    voyaged(game);
+    return { ending: { ...ending, stage: 'stats', at: 3 } };
+  },
+  credits(game) {
+    const { ending } = SCENES.won(game);
+    return { ending: { ...ending, stage: 'credits', at: 5.4 } };
+  },
+  /** The Smugglers' Cave at dusk: blue crystals, and the chest at the back. */
+  cave(game) {
+    light(game, ['harbor', 'shell']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 74, glimmer: 2, chart: 1, shards: 2, lamp: 1 });
+    game.stars = 2;
+    game.player.maxHealth = game.player.health = 110;
+    Object.assign(game.tasks, { key: 'active' });
+    Object.assign(game.tasks.chain.fen, { step: 1, active: true });
+    game.quests.clock = 565;
+    game.quests.chosen = 'moss';
+    game.creatures = [];
+    game.light.warned = true;
+    const { cave } = game.world;
+    const at = (out, side = 0) => ({ x: cave.x + Math.cos(cave.turn) * out - Math.sin(cave.turn) * side, y: cave.y + Math.sin(cave.turn) * out + Math.cos(cave.turn) * side });
+    Object.assign(game.player, at(112, -6));
+    play(game, 0.12, { moveX: -Math.cos(cave.turn), moveY: -Math.sin(cave.turn) });
+    game.toast.age = 0.4;
+    return { yaw: cave.turn + Math.PI + 0.2, pitch: 0.12, zoom: 0.92, shift: 0.04 };
+  },
+  /** A star shard in the grass by day. */
+  shard(game) {
+    light(game, ['harbor']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 44, shards: 1 });
+    game.stars = 1;
+    game.quests.clock = 130;
+    game.quests.chosen = 'moss';
+    game.creatures = [];
+    const [x, y] = Isles.SHARD_SPOTS[0];
+    Object.assign(game.player, { x: x + 88, y: y + 40 });
+    play(game, 0.2, { moveX: -0.9, moveY: -0.4 });
+    return { yaw: 3.5, pitch: 0.2, zoom: 1 };
+  },
+  /** Old Fen gives the second step of a quest, with others under way. */
+  chain(game) {
+    light(game, ['harbor', 'moss']);
+    Object.assign(game.player.bag, { oil: 1, bread: 3, coins: 62, chart: 1, shards: 1, lamp: 1, fish: 1 });
+    game.stars = 1;
+    Object.assign(game.tasks, { key: 'done', slimes: 'done', shells: 'done' });
+    Object.assign(game.tasks.chain.fen, { step: 1 });
+    Object.assign(game.tasks.chain.wren, { step: 0, active: true });
+    Object.assign(game.tasks.chain.bram, { step: 1, active: true });
+    Object.assign(game.tasks.chain.tilda, { step: 2, active: true });
+    Object.assign(game.stats, { fish: 1, flares: 2, water: 1 });
+    game.quests.clock = 372;
+    game.quests.chosen = 'fern';
+    game.creatures = [];
+    const { x, y } = Isles.TOWNSFOLK.find((f) => f.id === 'fen');
+    Object.assign(game.player, { x: x + 48, y: y + 8 });
+    play(game, 0.06, { moveX: -1, moveY: -0.1 });
+    play(game, 0.01, { interact: true });
+    play(game, 0.6, {});
+    announce(game, '');
+    return { yaw: -1.9, pitch: 0.14, zoom: 0.85, shift: 0.16 };
   },
   /** The last beacon on the second night: a win all the same, without the First Night bonus. */
   wonlate(game) {

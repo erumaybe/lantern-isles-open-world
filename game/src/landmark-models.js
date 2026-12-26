@@ -150,6 +150,43 @@ function moonShell() {
   return kit.add(soft(9, 4, 5, 1.4), '#e9b8e8', { y: 3 }, { lit: true });
 }
 
+/** A star shard: a five-pointed star of pale blue light, standing in the grass. */
+function starShard() {
+  const kit = createKit();
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU;
+    kit.add(shapes.cone(4), i % 2 ? '#d8f1ff' : '#a9dcff', { x: Math.sin(a) * 8, y: 24 + Math.cos(a) * 8, rz: -a, sx: 4.6, sy: 13, sz: 3.4 }, { lit: true });
+  }
+  return kit.add(ball, '#ffffff', { y: 24, sx: 5.4, sy: 5.4, sz: 3.6 }, { lit: true });
+}
+
+/** The Smugglers' Cave, open along +X: boulders in a ring, a roof of slabs, blue crystals, a lantern and what the smugglers left. */
+function smugglersCave({ ring: out, gap }) {
+  const kit = createKit();
+  const rock = { shade: 0.5, mottle: 0.1, cap: '#86a957' };
+  const greys = ['#8b8781', '#9c958c', '#77736f'];
+  const walls = 12;
+  for (let i = 0; i < walls; i++) {
+    const a = gap + (i * (TAU - gap * 2)) / (walls - 1);
+    const mouth = i === 0 || i === walls - 1;
+    const [x, z] = [Math.cos(a) * out, Math.sin(a) * out];
+    kit.add(lump(3, 0.2, i * 1.7 + 1), greys[i % 3], { x, y: 34, z, ry: i * 1.1, sx: 36, sy: mouth ? 74 : 66 + (i % 3) * 8, sz: 36 }, rock)
+      .add(lump(2, 0.24, i + 0.5), greys[(i + 1) % 3], { x: x * 1.3, y: 8, z: z * 1.3, ry: i * 2.3, sx: 22 + (i % 3) * 5, sy: 20 + (i % 2) * 10, sz: 22 }, rock);
+  }
+  // The roof: slabs over the back and the sides, and a lintel across the mouth.
+  for (const [x, z, sx, sz, y] of [[-46, 0, 62, 74, 112], [-6, -44, 58, 54, 116], [-6, 44, 58, 54, 114], [22, 0, 44, 66, 122], [-30, 0, 50, 50, 126]]) kit.add(lump(3, 0.16, x * 0.1 + z * 0.03 + 4), greys[Math.abs(x + z) % 3], { x, y, z, sx, sy: 22, sz }, rock);
+  kit.add(lump(3, 0.14, 7), greys[1], { x: 62, y: 118, z: 0, sx: 30, sy: 20, sz: 70 }, rock);
+  // Crystals along the walls, lit from within.
+  const crystals = [[-52, -30, 1.8], [-52, 34, 2.0], [-50, 52, 0.9], [-24, -66, 1.2], [-12, 70, 1.1], [24, -72, 0.8], [30, 70, 0.9], [122, 56, 1.3], [120, -60, 1.5]];
+  crystals.forEach(([x, z, s], i) => {
+    for (let k = 0; k < 4; k++) kit.add(shapes.cone(5), ['#3fa9f0', '#7fdcff', '#6d8df5', '#b4efff'][k], { x: x + Math.cos(k * 1.7 + i) * 6 * s, y: (9 + (k % 2) * 5) * s, z: z + Math.sin(k * 1.7 + i) * 6 * s, rx: Math.sin(k * 2 + i) * 0.35, rz: Math.cos(k * 2.6 + i) * 0.35, sx: 6.4 * s, sy: (19 + k * 5) * s, sz: 6.4 * s }, { lit: true });
+  });
+  // Barrels, a crate and a rope by the wall.
+  for (const [x, z] of [[2, -56], [20, -50]]) kit.add(turned([[6, 0], [8.4, 6], [8.4, 14], [6, 20], [0, 20]], 12), '#96673c', { x, z }, { mottle: 0.06 }).add(tube(1, 1, 12), '#454854', { x, y: 10, z, sx: 8.8, sy: 2, sz: 8.8 });
+  kit.add(soft(20, 18, 20, 1.5), '#b07c48', { x: 6, y: 9, z: 56, ry: 0.4 }, { mottle: 0.07 }).add(shapes.ring(0.3), '#d9c08a', { x: 28, y: 3, z: 52, rx: Math.PI / 2, s: 7 });
+  return kit;
+}
+
 /** Coloured lanterns from the boat's mast to its bow and stern. */
 function boatLanterns() {
   const kit = createKit();
@@ -165,5 +202,5 @@ function boatLanterns() {
   return kit;
 }
 
-Object.assign(Isles, { FALL, watchtower, fallsCliff, fallsWater, fishStall, fruitStall, moonShell, boatLanterns });
+Object.assign(Isles, { FALL, watchtower, fallsCliff, fallsWater, fishStall, fruitStall, moonShell, starShard, smugglersCave, boatLanterns });
 })();

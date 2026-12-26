@@ -49,6 +49,9 @@ function createMaps(ground, world) {
     drawTemple(ctx, px(4270), py(960), unit);
     drawVolcano(ctx, px(3050), py(3040), unit);
     const [falls, tower] = world.sights;
+    drawStall(ctx, px(2010), py(1500) + 9 * unit, unit * 0.8);
+    drawAnvil(ctx, px(2596), py(1562), unit * 0.8);
+    if (game.found.has('cave')) drawCave(ctx, px(world.cave.x), py(world.cave.y), unit * 0.85);
     drawFalls(ctx, px(falls.x - 95), py(falls.y - 80), unit * 0.85);
     drawTower(ctx, px(tower.x), py(tower.y), unit * 0.85);
     for (const b of quests.beacons) {
@@ -90,7 +93,7 @@ function createMaps(ground, world) {
       ctx.fill();
     }
     if (big) for (const c of game.loot.chests) {
-      if (c.open) continue;
+      if (c.open || c.hidden) continue;
       ctx.fillStyle = INK;
       ctx.fillRect(px(c.x) - 6, py(c.y) - 5, 12, 10);
       ctx.fillStyle = c.relic ? '#c08bf5' : '#e0a04a';
@@ -101,8 +104,11 @@ function createMaps(ground, world) {
     if (big) {
       for (const i of world.islands) write(ctx, i.name.toUpperCase(), px(i.x), py(i.y + i.radiusAt(Math.PI / 2)) + 27, 17, { align: 'center', weight: 800 });
       for (const l of world.landmarks) pill(ctx, px(l.x), py(l.y) + (l.id === 'volcano' ? 26 : l.id === 'falls' ? 20 : 30), l.name, { size: 12 });
+      if (game.found.has('cave')) pill(ctx, px(world.cave.x), py(world.cave.y) - 22, world.cave.name, { size: 12 });
       for (const b of quests.beacons) pill(ctx, px(b.x), py(b.y) - 28, b.name, { size: 12, fill: b.lit ? GOLD : undefined, color: b.lit ? INK : '#ffe9a8' });
     }
+    // The old chart's red crosses, over everything.
+    if (player.bag.chart > 0) for (const c of Isles.treasuresLeft(game)) drawCross(ctx, px(c.x), py(c.y), unit);
     ctx.restore();
     return k;
   }
@@ -195,6 +201,54 @@ function createMaps(ground, world) {
     ctx.fillRect(x - 6 * s, y - 17 * s, 1.4 * s, 9 * s);
     ctx.fillRect(x - 2 * s, y + 3 * s, 4 * s, 6 * s);
   }
+  function drawCross(ctx, x, y, s) {
+    ctx.lineCap = 'round';
+    for (const [wide, color] of [[5.4, INK], [3, '#ff4a3c']]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = wide * s * 0.8;
+      ctx.beginPath();
+      for (const side of [-1, 1]) {
+        ctx.moveTo(x - 5 * s, y - 5 * s * side);
+        ctx.lineTo(x + 5 * s, y + 5 * s * side);
+      }
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
+  /** The market: a striped awning. */
+  function drawStall(ctx, x, y, s) {
+    ctx.fillStyle = INK;
+    ctx.fillRect(x - 9 * s, y - 8 * s, 18 * s, 15 * s);
+    ctx.fillStyle = '#c98f52';
+    ctx.fillRect(x - 7 * s, y + 1 * s, 14 * s, 4 * s);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? '#fff3d6' : '#e2483d';
+      ctx.fillRect(x + (i * 3.75 - 7.5) * s, y - 6.5 * s, 3.8 * s, 5.5 * s);
+    }
+  }
+  /** Marlow's workshop: an anvil. */
+  function drawAnvil(ctx, x, y, s) {
+    for (const [grow, color] of [[1.7, INK], [0, '#cfdbe8']]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [dx, dy] of [[-10, -5], [8, -5], [8, -1], [3, 1], [3, 4], [6, 7], [-6, 7], [-3, 4], [-3, 1], [-6, -1]]) ctx.lineTo(x + (dx + Math.sign(dx) * grow) * s, y + (dy + Math.sign(dy) * grow) * s);
+      ctx.fill();
+    }
+  }
+  function drawCave(ctx, x, y, s) {
+    for (const [grow, color] of [[1.6, INK], [0, '#a09a92']]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y + 5 * s, (10 + grow) * s, Math.PI, 0);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#1c2440';
+    ctx.beginPath();
+    ctx.arc(x, y + 5 * s, 5.4 * s, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#7fd8ff';
+    ctx.fillRect(x - 1.4 * s, y + 0.5 * s, 2.8 * s, 4.5 * s);
+  }
   function drawBoatMark(ctx, x, y, s) {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
@@ -239,8 +293,31 @@ function createMaps(ground, world) {
     ctx.restore();
   }
 
-  /** The corner map: what lies around the player, who stays in its middle, and which way the camera looks. Returns its box, for clicks. */
+  const small = document.createElement('canvas'); // the corner map as last drawn
+  let drawnAt = -1;
+  let drawnOf = null;
+  /** The corner map, drawn anew ten times a second: it is much to draw and changes little. */
   function drawMini(ctx, game, view, yaw) {
+    const now = performance.now();
+    const [w, h] = [Math.ceil(300 * view.scale), Math.ceil(250 * view.scale)];
+    if (now - drawnAt > 100 || small.width !== w || drawnOf !== game) {
+      if (small.width !== w || small.height !== h) Object.assign(small, { width: w, height: h });
+      const own = small.getContext('2d');
+      own.setTransform(1, 0, 0, 1, 0, 0);
+      own.clearRect(0, 0, w, h);
+      own.setTransform(view.scale, 0, 0, view.scale, 0, 0);
+      own.translate(300 - view.w, 0);
+      paintMini(own, game, view, yaw);
+      drawnAt = now;
+      drawnOf = game;
+    }
+    ctx.drawImage(small, view.w - 300, 0, w / view.scale, h / view.scale);
+    const wide = 268;
+    return { x: view.w - wide - 29, y: 15, w: wide + 14, h: (wide * WORLD_H) / WORLD_W + 36 };
+  }
+
+  /** What lies around the player, who stays in its middle, and which way the camera looks. */
+  function paintMini(ctx, game, view, yaw) {
     const w = 268;
     const h = (w * WORLD_H) / WORLD_W;
     const x = view.w - w - 22;
@@ -267,7 +344,6 @@ function createMaps(ground, world) {
     const island = world.islandAt(player.x, player.y);
     write(ctx, player.aboard || !island ? 'Lantern Sea' : `${island.name} Isle`, x + 4, y + h + 20, 15, { color: '#ffe9a8' });
     write(ctx, 'M / click: map', x + w - 4, y + h + 20, 14, { color: '#cfc8e6', align: 'right' });
-    return { x: x - 7, y: y - 7, w: w + 14, h: h + 36 };
   }
 
   /** The full map. Returns its box and scale, so a click can pick a beacon. */

@@ -1,4 +1,4 @@
-// The screens around play: the title, the pause card and the ending. All sit over the live world.
+// The screens around play: the title, the pause card and the ending's four parts. All sit over the live world.
 (() => {
 const Isles = (globalThis.Isles ??= {});
 const { FIRST_NIGHT_COINS, QUALITIES, timeOfDay } = Isles;
@@ -38,7 +38,11 @@ const VOYAGE = [
 ];
 const KEYS = [['WASD', 'Walk and sail'], ['Drag', 'Look around'], ['E', 'Talk or use'], ['M', 'Map'], ['Click', 'Swing sword'], ['Right-click', 'Parry the glint'], ['Space', 'Dodge roll'], ['R', 'Flare lantern'], ['Q', 'Eat bread'], ['N / B', 'Sound / music']];
 
-function drawTitle(ctx, view, time, best) {
+/** The title's two buttons once there is a voyage to go on with. */
+const titleButtons = () => [{ name: 'continue', x: 46, y: 594, w: 262, h: 54 }, { name: 'new', x: 320, y: 594, w: 156, h: 54 }];
+
+/** `saved` says in a few words what the saved voyage is, or is null when there is none. */
+function drawTitle(ctx, view, time, best, saved = null) {
   const g = ctx.createLinearGradient(0, 0, 640, 0);
   g.addColorStop(0, 'rgba(24, 18, 48, 0.95)');
   g.addColorStop(0.68, 'rgba(24, 18, 48, 0.84)');
@@ -68,8 +72,14 @@ function drawTitle(ctx, view, time, best) {
     keyCap(ctx, x, y, key, 22, 86, true);
     write(ctx, what, x + 96, y + 16.5, 14.5, { color: '#f1ecff' });
   });
-  button(ctx, 46, 594, 430, 'Begin: press Enter or click', time);
-  if (best > 0) write(ctx, `Fastest voyage: all lit in ${clock(best)}`, 46, 684, 15, { color: '#cfc8e6' });
+  if (saved) {
+    const [on, fresh] = titleButtons();
+    button(ctx, on.x, on.y, on.w, 'Continue: Enter', time);
+    panel(ctx, fresh.x, fresh.y, fresh.w, fresh.h, { fill: 'rgba(255, 255, 255, 0.1)', edge: GOLD, radius: 27 });
+    write(ctx, 'New voyage: 2', fresh.x + fresh.w / 2, fresh.y + 34, 17, { align: 'center', color: '#ffe9a8', weight: 800 });
+    write(ctx, `Saved voyage: ${saved}`, 46, 672, 14.5, { color: '#ffe9a8' });
+  } else button(ctx, 46, 594, 430, 'Begin: press Enter or click', time);
+  if (best > 0) write(ctx, `Fastest voyage: all lit in ${clock(best)}`, 46, saved ? 694 : 684, saved ? 13.5 : 15, { color: '#cfc8e6' });
 }
 
 /** The title's graphics buttons, in the corner across from its words: a box for each setting. */
@@ -108,27 +118,191 @@ function card(ctx, view, w, h) {
 }
 
 function drawPaused(ctx, view) {
-  const { y, mid } = card(ctx, view, 420, 170);
+  const { y, mid } = card(ctx, view, 440, 196);
   title(ctx, 'Paused', mid, y + 78, 46, 'center');
-  write(ctx, 'Enter or Esc to go on   ·   N sound   ·   B music', mid, y + 128, 17, { align: 'center' });
+  write(ctx, 'Enter or Esc to go on   ·   N sound   ·   B music', mid, y + 126, 17, { align: 'center' });
+  write(ctx, 'Your voyage is saved as you play', mid, y + 162, 14.5, { align: 'center', color: '#cfc8e6' });
 }
 
-function drawEnding(ctx, view, game) {
-  const { beacons, wonAt, firstNight } = game.quests;
-  const more = firstNight ? 58 : 0;
-  const { x, y, mid } = card(ctx, view, 600, 330 + more);
-  title(ctx, 'The Isles Are Lit!', mid, y + 82, 48, 'center');
-  beacons.forEach((b, i) => lantern(ctx, mid - 180 + i * 60, y + 130, 46, b.lit));
-  write(ctx, `All 7 beacons lit on Day ${timeOfDay(wonAt).day}, in ${clock(wonAt)}`, mid, y + 190, 20, { align: 'center' });
-  if (firstNight) {
-    panel(ctx, mid - 210, y + 206, 420, 48, { fill: 'rgba(255, 207, 74, 0.16)', edge: GOLD });
-    write(ctx, `First Night bonus: +${FIRST_NIGHT_COINS} coins`, mid, y + 226, 16, { align: 'center', color: GOLD, weight: 800 });
-    write(ctx, 'Dawnkeeper: all lit before the first night', mid, y + 245, 14, { align: 'center', color: '#ffe9a8' });
+/** The ending (ending.js): the film with its words, the naming, the voyage in numbers and the credits. */
+function drawEnding(ctx, view, game, ending, record) {
+  ({ film: drawFilm, ceremony: drawCeremony, stats: drawStats, credits: drawCredits })[ending.stage](ctx, view, game, ending, record);
+}
+
+/** Dark bands above and below, as in a cinema; `k` runs from 0 (none) to 1. */
+function bands(ctx, view, k) {
+  ctx.fillStyle = '#0c0916';
+  ctx.fillRect(0, 0, view.w, 74 * k);
+  ctx.fillRect(0, view.h - 74 * k, view.w, 74 * k);
+}
+const fadeOf = (k) => Math.max(0, Math.min(1, k));
+const hint = (ctx, view, text) => write(ctx, text, view.w - 28, view.h - 28, 14, { align: 'right', color: '#a59dc0' });
+
+function drawFilm(ctx, view, game, ending) {
+  const { pass, k, text } = Isles.passAt(ending.at);
+  const at = k * pass.lasts;
+  bands(ctx, view, fadeOf(ending.at * 1.2));
+  ctx.globalAlpha = Math.min(fadeOf((at - 0.4) * 1.6), fadeOf((pass.lasts - at) * 2));
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(20, 14, 34, 0.85)';
+  ctx.lineWidth = 6;
+  ctx.font = `700 25px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.strokeText(text, view.w / 2, view.h - 104);
+  write(ctx, text, view.w / 2, view.h - 104, 25, { align: 'center', color: '#fff3d0' });
+  ctx.globalAlpha = 1;
+  // One pass gives way to the next through the dark.
+  const dark = Math.max(ending.at < 0.5 ? 1 - ending.at * 2 : 0, 1 - at * 2.5, 1 - (pass.lasts - at) * 2.5);
+  if (dark > 0) {
+    ctx.fillStyle = `rgba(12, 9, 22, ${fadeOf(dark)})`;
+    ctx.fillRect(0, 0, view.w, view.h);
   }
-  write(ctx, `${game.player.bag.coins} coins in the bag`, mid, y + 218 + more, 17, { align: 'center', color: '#ffe9a8' });
-  button(ctx, x + 150, y + 244 + more, 300, 'Enter: new voyage', game.time);
-  write(ctx, 'Esc: keep exploring', mid, y + 319 + more, 14, { align: 'center', color: '#cfc8e6' });
+  hint(ctx, view, 'Enter: skip');
 }
 
-Object.assign(Isles, { drawTitle, drawQuality, qualityBoxes, drawPaused, drawEnding });
+/** The Dawnkeeper's badge: a rising sun over the sea, seven flames round it, in a ring of laurel. */
+function badge(ctx, x, y, r, turn) {
+  ctx.save();
+  ctx.translate(x, y);
+  const glow = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 2.1);
+  glow.addColorStop(0, 'rgba(255, 214, 110, 0.75)');
+  glow.addColorStop(1, 'rgba(255, 190, 80, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-r * 2.1, -r * 2.1, r * 4.2, r * 4.2);
+  for (const side of [-1, 1]) for (let i = 0; i < 9; i++) {
+    const a = Math.PI / 2 + side * (0.25 + i * 0.29);
+    ctx.save();
+    ctx.translate(Math.cos(a) * r * 1.16, Math.sin(a) * r * 1.16);
+    ctx.rotate(a + side * 0.5);
+    ctx.fillStyle = i % 2 ? '#8fc46a' : '#6fa851';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.085, r * 0.21, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#2b2145';
+  ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = r * 0.09;
+  ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2);
+  ctx.clip();
+  const sky = ctx.createLinearGradient(0, -r, 0, r * 0.3);
+  sky.addColorStop(0, '#39417f');
+  sky.addColorStop(1, '#ff9d6b');
+  ctx.fillStyle = sky;
+  ctx.fillRect(-r, -r, r * 2, r * 1.32);
+  ctx.fillStyle = '#ffe08a';
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI + (i * Math.PI) / 8 + Math.sin(turn * 0.8) * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a - 0.07) * r * 0.44, r * 0.3 + Math.sin(a - 0.07) * r * 0.44);
+    ctx.lineTo(Math.cos(a) * r * 0.74, r * 0.3 + Math.sin(a) * r * 0.74);
+    ctx.lineTo(Math.cos(a + 0.07) * r * 0.44, r * 0.3 + Math.sin(a + 0.07) * r * 0.44);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(0, r * 0.3, r * 0.38, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = '#2f7fa8';
+  ctx.fillRect(-r, r * 0.3, r * 2, r);
+  ctx.fillStyle = 'rgba(255, 224, 138, 0.7)';
+  for (let i = 0; i < 3; i++) ctx.fillRect(-r * (0.34 - i * 0.09), r * (0.38 + i * 0.13), r * (0.68 - i * 0.18), r * 0.045);
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawCeremony(ctx, view, game, ending) {
+  const { beacons, firstNight } = game.quests;
+  const t = ending.at;
+  bands(ctx, view, 1);
+  if (t < 0.7) {
+    ctx.fillStyle = `rgba(12, 9, 22, ${1 - t / 0.7})`;
+    ctx.fillRect(0, 0, view.w, view.h);
+  }
+  // At the left, so that the hero and the villagers stay in view.
+  const [mid, top] = [Math.max(262, view.w * 0.225), 96];
+  const tall = firstNight ? 520 : 470;
+  ctx.globalAlpha = fadeOf((t - 0.8) * 1.4);
+  panel(ctx, mid - 238, top, 476, tall, { fill: 'rgba(28, 22, 46, 0.86)', edge: GOLD, radius: 22 });
+  badge(ctx, mid, top + 118, 68, t);
+  write(ctx, 'The villagers of the Lantern Isles name you', mid, top + 236, 17, { align: 'center', color: '#e6dff7' });
+  title(ctx, 'Dawnkeeper', mid, top + 298, 62, 'center');
+  beacons.forEach((b, i) => {
+    const on = t > 1.4 + i * 0.28;
+    lantern(ctx, mid - 159 + i * 53, top + 346, 40, on);
+  });
+  write(ctx, `All 7 beacons lit on Day ${timeOfDay(game.quests.wonAt).day}, in ${clock(game.quests.wonAt)}`, mid, top + 398, 17, { align: 'center' });
+  write(ctx, 'The Storm Herald is beaten, and the dawn is kept', mid, top + 426, 15.5, { align: 'center', color: '#ffe9a8' });
+  if (firstNight) {
+    panel(ctx, mid - 186, top + 450, 372, 48, { fill: 'rgba(255, 207, 74, 0.16)', edge: GOLD });
+    write(ctx, `First Night bonus: +${FIRST_NIGHT_COINS} coins`, mid, top + 470, 16, { align: 'center', color: GOLD, weight: 800 });
+    write(ctx, 'all lit before the first night fell', mid, top + 489, 13.5, { align: 'center', color: '#ffe9a8' });
+  }
+  ctx.globalAlpha = 1;
+  hint(ctx, view, 'Enter: go on');
+}
+
+function drawStats(ctx, view, game, ending, { best = 0, newBest = false } = {}) {
+  const { x, y, mid } = card(ctx, view, 660, 500);
+  badge(ctx, x + 84, y + 76, 34, ending.at);
+  title(ctx, 'Your Voyage', mid + 20, y + 92, 48, 'center');
+  Isles.tallyOf(game).forEach(([label, value], i) => {
+    const [bx, by] = [x + 36 + (i % 2) * 300, y + 136 + Math.floor(i / 2) * 66];
+    ctx.globalAlpha = fadeOf((ending.at - 0.15 * i) * 4);
+    panel(ctx, bx, by, 288, 56, { fill: 'rgba(255, 255, 255, 0.07)', edge: 'rgba(255, 220, 140, 0.3)', radius: 12 });
+    write(ctx, label, bx + 18, by + 35, 17, { color: '#d9d0f0' });
+    write(ctx, value, bx + 270, by + 37, 24, { align: 'right', color: GOLD, weight: 900 });
+  });
+  ctx.globalAlpha = 1;
+  if (newBest) write(ctx, 'Your fastest voyage yet!', mid, y + 420, 16, { align: 'center', color: '#b6f59a', weight: 800 });
+  else if (best > 0) write(ctx, `Fastest voyage: ${clock(best)}`, mid, y + 420, 15, { align: 'center', color: '#cfc8e6' });
+  button(ctx, x + 60, y + 430, 250, 'Enter: credits', game.time);
+  write(ctx, 'Esc: keep exploring', x + 480, y + 465, 17, { align: 'center', color: '#ffe9a8' });
+}
+
+const CREDITS = [
+  ['Lantern Isles', ''], ['', ''],
+  ['The hero', 'You'], ['Wren the Fisher', 'who strings lanterns'], ['Tilda the Grower', 'who feeds the isles'], ['Bram the Lamplighter', 'who never let a lamp go out'],
+  ['Old Fen', 'who remembers'], ['Marlow, Suli and Ondra', 'hull, glass and iron'], ['Keeper, Merchant, Pilgrim', 'who believed'], ['The Storm Herald', 'as itself'], ['', ''],
+  ['World, music and sound', 'all made in code'], ['3D drawing', 'three.js'], ['Built by', 'Claude Code, for make.fun'], ['', ''],
+  ['Thank you for playing', ''],
+];
+function drawCredits(ctx, view, game, ending) {
+  const { x, y, mid } = card(ctx, view, 660, 560);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y + 20, 660, 430);
+  ctx.clip();
+  // They roll up, and stop with the thanks in the middle.
+  const stop = CREDITS.length * 40 - 210;
+  const rise = Math.min(stop, ending.at * 42);
+  CREDITS.forEach(([what, who], i) => {
+    const at = y + 130 + i * 40 - rise;
+    if (at < y || at > y + 480) return;
+    ctx.globalAlpha = Math.min(fadeOf((at - y - 20) / 50), fadeOf((y + 450 - at) / 50));
+    if (!who) title(ctx, what, mid, at, i === 0 ? 50 : 34, 'center');
+    else {
+      write(ctx, what, mid - 12, at, 17, { align: 'right', color: '#ffe9a8', weight: 800 });
+      write(ctx, who, mid + 12, at, 17, { color: '#f1ecff' });
+    }
+  });
+  ctx.restore();
+  button(ctx, x + 60, y + 480, 250, 'Enter: new voyage', game.time);
+  write(ctx, 'Esc: keep exploring', x + 480, y + 515, 17, { align: 'center', color: '#ffe9a8' });
+}
+
+/** What the ending says, for those who hear it. */
+function endingWords(game, ending) {
+  if (ending.stage === 'film') return Isles.passAt(ending.at).text;
+  if (ending.stage === 'ceremony') return 'The villagers of the Lantern Isles name you Dawnkeeper. Press Enter to go on';
+  if (ending.stage === 'stats') return `Your voyage. ${Isles.tallyOf(game).map((pair) => pair.join(': ')).join('. ')}. Enter: credits. Escape: keep exploring`;
+  return 'Thank you for playing Lantern Isles. Enter: new voyage. Escape: keep exploring';
+}
+
+Object.assign(Isles, { drawTitle, titleButtons, drawQuality, qualityBoxes, drawPaused, drawEnding, endingWords });
 })();

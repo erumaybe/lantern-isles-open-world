@@ -58,18 +58,37 @@ function createMusic(audio, out) {
   };
   const [waves, wind, rain] = [noise('lowpass', 420, 0.3), noise('bandpass', 380, 1.6), noise('highpass', 2600, 0.2)];
 
-  const voice = (pitch, at, lasts, level, type, attack) => {
-    const tone = audio.createOscillator();
-    const gain = audio.createGain();
+  const voice = (pitch, at, lasts, level, type, attack, desk = audio, into = soft) => {
+    const tone = desk.createOscillator();
+    const gain = desk.createGain();
     tone.type = type;
     tone.frequency.value = pitch;
     gain.gain.setValueAtTime(0.0001, at);
     gain.gain.linearRampToValueAtTime(level, at + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + lasts);
-    tone.connect(gain).connect(soft);
+    tone.connect(gain).connect(into);
     tone.start(at);
     tone.stop(at + lasts + 0.05);
   };
+  /**
+   * The slow chords, eight voices each, are worked out once in the background and kept: playing one is then a single source for the
+   * sound thread instead of eight, all the time. Asked for one bar ahead; a chord that is not ready yet is played voice by voice.
+   */
+  const pads = new Map();
+  const chordOf = (m, chord, at, desk = audio, into = soft) => chord.forEach((n, i) => {
+    voice(note(n), at + i * 0.05, m.bar * 1.25, 0.05 * m.level, i ? 'triangle' : 'sine', m.bar * 0.3, desk, into);
+    voice(note(n) * 1.004, at + i * 0.05, m.bar * 1.25, 0.022 * m.level, 'sawtooth', m.bar * 0.35, desk, into);
+  });
+  function prepare(name, n) {
+    const m = MOODS[name];
+    const key = `${name}/${n % m.chords.length}`;
+    if (pads.has(key)) return key;
+    pads.set(key, null);
+    const desk = new OfflineAudioContext(1, Math.ceil((m.bar * 1.25 + 0.3) * audio.sampleRate), audio.sampleRate);
+    chordOf(m, m.chords[n % m.chords.length], 0, desk, desk.destination);
+    desk.startRendering().then((piece) => pads.set(key, piece)).catch(() => {});
+    return key;
+  }
   const drum = (at, level) => {
     const tone = audio.createOscillator();
     const gain = audio.createGain();
@@ -90,12 +109,16 @@ function createMusic(audio, out) {
   let step = 3; // where in the scale the tune is
   function compose(at) {
     const m = MOODS[mood];
+    const pad = pads.get(prepare(mood, bar));
     const chord = m.chords[bar++ % m.chords.length];
+    prepare(mood, bar);
     soft.frequency.setTargetAtTime(m.tone, at, 1.2);
-    chord.forEach((n, i) => {
-      voice(note(n), at + i * 0.05, m.bar * 1.25, 0.05 * m.level, i ? 'triangle' : 'sine', m.bar * 0.3);
-      voice(note(n) * 1.004, at + i * 0.05, m.bar * 1.25, 0.022 * m.level, 'sawtooth', m.bar * 0.35);
-    });
+    if (pad) {
+      const source = audio.createBufferSource();
+      source.buffer = pad;
+      source.connect(soft);
+      source.start(at);
+    } else chordOf(m, chord, at);
     const beats = m.drum ? 12 : 10;
     for (let i = 0; i < beats; i++) {
       const when = at + (i * m.bar) / beats;

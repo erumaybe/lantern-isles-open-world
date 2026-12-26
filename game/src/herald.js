@@ -205,6 +205,7 @@ function fall(game, h) {
   const { effects } = game;
   game.herald = null;
   game.heraldBeaten = true;
+  game.stats.foes += 1;
   game.weather.held = null;
   Isles.setWeather(game, 'clear', false);
   game.light.hunters.forEach((o) => (o.state = 'fade'));

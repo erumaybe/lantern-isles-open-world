@@ -1,10 +1,10 @@
 // Loot: chests to open on land, and flasks, coins and floating crates picked up by touch.
 (() => {
 const Isles = (globalThis.Isles ??= {});
-const { SHELL_SPOTS } = Isles;
-const LOOT_NAMES = { oil: 'lamp oil', bread: 'bread', coins: 'coins', wind: 'Wind Charm', heart: 'the Ember', key: 'Lantern Key', shells: 'moon shell' };
+const { CHART, SHARD_SPOTS, SHELL_SPOTS, TREASURES } = Isles;
+const LOOT_NAMES = { oil: 'lamp oil', bread: 'bread', coins: 'coins', wind: 'Wind Charm', heart: 'the Ember', key: 'Lantern Key', shells: 'moon shell', wood: 'driftwood', glimmer: 'glimmer', shards: 'star shard' };
 
-const RELICS = { wind: 'Wind Charm: a faster boat!', heart: 'The Ember! It lights Ash Light, and warms your heart.' };
+const RELICS = { wind: 'Wind Charm: a faster boat!', heart: 'The Ember! It lights Ash Light, and warms your heart.', chart: CHART };
 
 // A chest with `guards` stays shut until the creatures around it are beaten.
 const CHESTS = [
@@ -19,8 +19,9 @@ const CHESTS = [
   { x: 3000, y: 3540, gives: { oil: 1, coins: 12 }, guards: ['ember'] },
   { x: 3050, y: 3245, gives: { heart: 1, coins: 15 }, relic: true, guards: ['ember', 'ember'] },
   { x: 3900, y: 3480, gives: { oil: 1, bread: 1 }, guards: ['ember'] },
-  { x: 3722, y: 1590, gives: { bread: 1, coins: 15 } }, // at the foot of the watchtower
+  { x: 3722, y: 1590, gives: { chart: 1, bread: 1, coins: 15 } }, // at the foot of the watchtower
   { x: 1300, y: 1214, gives: { bread: 1, coins: 12 } }, // beside the falls
+  ...TREASURES,
 ];
 const PICKUPS = [
   { kind: 'oil', x: 960, y: 1000 }, { kind: 'key', x: 1430, y: 1090 },
@@ -29,7 +30,7 @@ const PICKUPS = [
 const CRATES = [[3000, 1560], [2860, 850], [3300, 1980], [2250, 2560], [4700, 2150], [1500, 2560]];
 
 function createLoot(world, random) {
-  const chests = CHESTS.map((c, i) => {
+  const chests = [...CHESTS, { ...world.cave.chest, gives: { shards: 1, coins: 25, glimmer: 1 }, hidden: true, relic: true }].map((c, i) => {
     const spot = { x: c.x, y: c.y };
     world.pushOut(spot, 22);
     return { guards: [], ...c, ...spot, id: `chest-${i}`, open: false };
@@ -44,6 +45,7 @@ function createLoot(world, random) {
     }
   }
   for (const [x, y] of SHELL_SPOTS) pickups.push({ kind: 'shells', x, y, amount: 1 });
+  for (const [x, y] of SHARD_SPOTS) pickups.push({ kind: 'shards', x, y, amount: 1 });
   for (const [x, y] of CRATES) {
     if (world.isSea(x, y)) pickups.push({ kind: 'crate', x, y, amount: 1 });
   }

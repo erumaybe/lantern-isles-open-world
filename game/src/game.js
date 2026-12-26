@@ -13,7 +13,7 @@ const { FIRST_NIGHT, isNight, timeOfDay } = Isles;
 const { createQuests, interactionFor, litCount, nextTarget } = Isles;
 const { createRouteFinder } = Isles;
 const { createTasks, createTrials, pickOption, stepTalk, stepTrials } = Isles;
-const { stepDiscoveries } = Isles;
+const { stepChains, stepDiscoveries, stepShards } = Isles;
 const { createLight, createWeather, hurtHunter, inBeaconLight, stepFishing, stepHerald, stepLight, stepWeather, strikeHerald, HERALD, windOn } = Isles;
 const { burst, createEffects, emit, flare, say, stepEffects } = Isles;
 
@@ -35,7 +35,7 @@ function createGame(seed, { finale = false } = {}) {
   const player = createPlayer(START.x, START.y);
   const loot = createLoot(world, random);
   const game = {
-    random, world, player,
+    seed, random, world, player,
     boat: createBoat(dock.mooring.x, dock.mooring.y, 0),
     creatures: createCreatures(world, player, random, loot.chests),
     loot,
@@ -44,6 +44,9 @@ function createGame(seed, { finale = false } = {}) {
     tasks: createTasks(),
     weather: createWeather(seed), light: createLight(),
     finale, herald: null, heraldBeaten: false, // the last fight, see herald.js
+    crowned: false, // whether the ending has been shown, see ending.js
+    stars: 0, // the star shards whose bonus has been given, see treasure.js
+    stats: { earned: 0, fish: 0, shells: 0, crates: 0, flares: 0, foes: 0, water: 0, pears: 0 }, // what the voyage is counted up by
     fishing: null, catchWorth: 0, lastCatch: null, // see fishing.js
     found: new Set(), // the sights discovered so far
     dialog: null, // the open talk, see folk.js
@@ -55,6 +58,7 @@ function createGame(seed, { finale = false } = {}) {
     time: 0, routeAge: 99, shake: 0, over: null, // over: 'won', once all seven burn
     sounds: [], // names of sounds to play, emptied by whoever plays them
   };
+  game.creatures.forEach((c, i) => (c.id = i)); // so that a save can say which are left
   updateRoute(game);
   return game;
 }
@@ -71,6 +75,7 @@ function updateRoute(game) {
 
 function step(game, controls, dt = STEP) {
   const { player, boat, world, quests, effects, random } = game;
+  const purse = player.bag.coins;
   game.time += dt;
   game.toast.age += dt;
   game.shake = Math.max(0, game.shake - dt * 2);
@@ -99,11 +104,14 @@ function step(game, controls, dt = STEP) {
   stepTrials(game, dt);
   stepTalk(game);
   stepDiscoveries(game);
+  stepChains(game);
 
   game.interaction = game.dialog || game.fishing ? null : interactionFor(game);
   if (game.dialog && (controls.pick !== null || controls.interact)) act(game, () => pickOption(game, controls.pick ?? 0));
   else if (controls.interact && game.interaction) act(game, game.interaction.act, game.interaction);
 
+  stepShards(game);
+  game.stats.earned += Math.max(0, player.bag.coins - purse);
   ambience(game, dt);
   stepEffects(effects, dt);
   game.routeAge += dt;
@@ -244,6 +252,7 @@ function strike(game) {
     // Guards always carry bread; the others now and then.
     if (c.guards || random() < 0.3) game.loot.pickups.push({ kind: 'bread', x: c.x + 24, y: c.y + 14, amount: 1 });
     if (c.kind === 'slime') game.tasks.slimesBeaten += 1;
+    game.stats.foes += 1;
     if (KINDS[c.kind].boss) announce(game, `The ${KINDS[c.kind].name} is beaten! Dune Light is free`);
     else if (c.guards) announce(game, game.creatures.some((o) => o !== c && o.health > 0 && o.guards === c.guards) ? 'One guard down' : 'The guards are beaten: open the chest');
     burst(effects, 'smoke', c.x, c.y, 16, 8, 50, random, { size: 12 });
@@ -278,6 +287,7 @@ function take(game, pickup) {
     player.bag.oil += 1;
     player.bag.coins += 6;
     player.bag.wood += 1;
+    game.stats.crates += 1;
     announce(game, 'Floating crate:  +1 lamp oil  +6 coins  +1 driftwood');
     burst(effects, 'foam', pickup.x, pickup.y, 4, 10, 90, random);
   } else if (pickup.kind === 'key') {
@@ -285,8 +295,12 @@ function take(game, pickup) {
     announce(game, 'The Lantern Key! The Keeper in the village will want it');
   } else if (pickup.kind === 'shells') {
     player.bag.shells += 1;
+    game.stats.shells += 1;
     announce(game, `A moon shell! ${player.bag.shells} so far.${game.tasks.shells === 'new' ? ' Wren at the harbour collects them' : ''}`);
     burst(effects, 'spark', pickup.x, pickup.y, 14, 14, 90, random);
+  } else if (pickup.kind === 'shards') {
+    player.bag.shards += 1; // its bonus: treasure.js
+    announce(game, `A star shard! ${player.bag.shards} of ${Isles.SHARDS}. You feel hardier, and your lantern lasts longer`);
   } else {
     player.bag[pickup.kind] += pickup.amount;
     say(effects, `+${pickup.amount} ${pickup.kind === 'coins' ? 'coin' : LOOT_NAMES[pickup.kind]}`, pickup.x, pickup.y, 40);
@@ -303,8 +317,8 @@ function act(game, deed, interaction = null) {
   const text = deed();
   if (text !== null) announce(game, text);
   if (player.bag.heart > hadHeart) {
-    player.maxHealth = 140;
-    player.health = 140;
+    player.maxHealth += 40;
+    player.health = player.maxHealth;
   }
   const fresh = dark.filter((b) => b.lit);
   for (const b of fresh) {

@@ -23,8 +23,16 @@ function drawHud(ctx, game, view, project, yaw) {
 }
 
 /** How tall the task panel is: it grows by a line for each side quest under way. */
+const MOST_LINES = 5; // more would run into the talk box; the map marks them all
+/** The side quests the panel has room for, those with a reward waiting first, and a word on the rest. */
+function shownQuests(game) {
+  const all = questLines(game);
+  if (all.length <= MOST_LINES) return all;
+  const first = [...all.filter((l) => l.done), ...all.filter((l) => !l.done)];
+  return [...first.slice(0, MOST_LINES - 1), { text: `and ${all.length - MOST_LINES + 1} more: see the map (M)`, done: false }];
+}
 function taskHeight(game) {
-  const quests = questLines(game).length;
+  const quests = shownQuests(game).length;
   return 170 + (quests > 0 ? 12 + quests * 23 : 0);
 }
 
@@ -44,7 +52,7 @@ function drawTask(ctx, game) {
     const way = player.aboard ? 'Sail the golden trail' : route?.legs.length > 1 ? 'Walk to your boat' : target.hint;
     writeIn(ctx, way, 32, 167, 14.5, 274, { color: '#cfc8e6' });
   } else write(ctx, 'All lit! Explore as you like.', 32, 118, 15);
-  const lines = questLines(game);
+  const lines = shownQuests(game);
   if (lines.length === 0) return;
   ctx.fillStyle = 'rgba(255, 220, 140, 0.3)';
   ctx.fillRect(32, 179, 274, 1.5);
@@ -363,7 +371,7 @@ function drawStamina(ctx, player, y) {
 
 const SLOTS = [['oil', 'Oil'], ['bread', 'Bread'], ['coins', 'Coins'], ['wind', 'Wind'], ['heart', 'Ember']];
 /** Shown in the bag only while they are there. */
-const EXTRAS = [['key', 'Key'], ['flint', 'Flint'], ['parcel', 'Parcel'], ['boots', 'Boots'], ['blade', 'Blade'], ['shells', 'Shells'], ['fish', 'Fish'], ['wood', 'Wood'], ['glimmer', 'Glimmer'], ['cargo', 'Cargo'], ['hull', 'Hull'], ['lamp', 'Lantern'], ['lens', 'Lens']];
+const EXTRAS = [['key', 'Key'], ['flint', 'Flint'], ['parcel', 'Parcel'], ['boots', 'Boots'], ['blade', 'Blade'], ['shells', 'Shells'], ['fish', 'Fish'], ['wood', 'Wood'], ['glimmer', 'Glimmer'], ['cargo', 'Cargo'], ['hull', 'Hull'], ['lamp', 'Lantern'], ['lens', 'Lens'], ['shards', 'Stars'], ['chart', 'Chart']];
 
 function drawBag(ctx, game, view) {
   const { bag } = game.player;
@@ -384,7 +392,7 @@ function drawBag(ctx, game, view) {
     drawItem(ctx, item, sx + size / 2, y + 28);
     write(ctx, name, sx + size / 2, y + 61, Math.min(12, size * 0.23), { align: 'center', color: '#e6dff7' });
     ctx.globalAlpha = 1;
-    if (['oil', 'bread', 'coins', 'shells', 'fish', 'wood', 'glimmer', 'hull', 'lamp'].includes(item)) write(ctx, String(bag[item]), sx + size - 5, y + 23, 16, { align: 'right', weight: 800 });
+    if (['oil', 'bread', 'coins', 'shells', 'fish', 'wood', 'glimmer', 'hull', 'lamp', 'shards'].includes(item)) write(ctx, String(bag[item]), sx + size - 5, y + 23, 16, { align: 'right', weight: 800 });
     if (item === 'bread') keyCap(ctx, sx + 3, y + 9, 'Q', 17, 17, true);
   });
 }
@@ -475,6 +483,30 @@ function drawItem(ctx, item, x, y) {
     fill('#d9a441', () => ctx.arc(x, y, 13, 0, TAU));
     fill('#aee6ff', () => ctx.arc(x, y, 10, 0, TAU));
     fill('#ffffff', () => ctx.ellipse(x - 3, y - 4, 4, 2.4, -0.6, 0, TAU));
+  } else if (item === 'shards') {
+    fill('rgba(127, 216, 255, 0.35)', () => ctx.arc(x, y, 15, 0, TAU));
+    fill('#d8f1ff', () => {
+      for (let i = 0; i < 10; i++) ctx.lineTo(x + Math.sin((i * Math.PI) / 5) * (i % 2 ? 6 : 14), y - Math.cos((i * Math.PI) / 5) * (i % 2 ? 6 : 14));
+    });
+  } else if (item === 'chart') {
+    fill('#e9d5a4', () => ctx.roundRect(x - 14, y - 11, 28, 23, 3));
+    ctx.strokeStyle = '#d8402f';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 1, y - 4);
+    ctx.lineTo(x + 9, y + 5);
+    ctx.moveTo(x + 9, y - 4);
+    ctx.lineTo(x + 1, y + 5);
+    ctx.stroke();
+    ctx.strokeStyle = '#8a6a3a';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y + 7);
+    ctx.lineTo(x - 5, y - 3);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
   } else heart(ctx, x, y + 2, 19, '#ff7a2c');
 }
 

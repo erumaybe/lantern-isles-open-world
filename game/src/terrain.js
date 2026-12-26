@@ -2,7 +2,7 @@
 (() => {
 const Isles = (globalThis.Isles ??= {});
 const THREE = globalThis.THREE;
-const { WORLD_W, WORLD_H, createGround, createKit, createRandom, dress, enrich, fire, grassy, plain, rippleTile, shapes, shared, smooth } = Isles;
+const { WORLD_W, WORLD_H, createGround, createKit, createRandom, dress, enrich, fire, grassy, plain, plainMany, rippleTile, shapes, shared, smooth } = Isles;
 const CELL = 20;
 const COAT = 4096; // pixels across the ground's painting
 
@@ -49,7 +49,7 @@ function createTerrain(scene, world) {
   const patches = [];
   const lush = []; // Ultra's growth between the patches, sown when it is first asked for
   const ripples = rippleTile();
-  scene.add(...ground(), mountain(), ...ponds());
+  scene.add(...[...ground(), mountain(), ...ponds()].map(Isles.settle)); // the land stays where it is
   const lava = createLava();
   const sow = meadow();
 
@@ -291,7 +291,7 @@ function createTerrain(scene, world) {
     const grow = (into) => {
       for (const [key, list] of spots) {
         const kind = key.split('/')[0];
-        const patch = new THREE.InstancedMesh(kinds[kind], kind === 'pebble' || kind === 'shell' || kind === 'cinder' ? plain : grassy, list.length);
+        const patch = new THREE.InstancedMesh(kinds[kind], kind === 'pebble' || kind === 'shell' || kind === 'cinder' ? plainMany : grassy, list.length);
         list.forEach(([x, y, size], i) => {
           m.makeScale(size, size, size).premultiply(turn.makeRotationY(x * 7.3 + y));
           m.setPosition(x, world.heightAt(x, y) - 0.4, y);
@@ -300,7 +300,7 @@ function createTerrain(scene, world) {
         patch.computeBoundingSphere();
         patch.receiveShadow = true;
         into.push(patch);
-        scene.add(patch);
+        scene.add(Isles.settle(patch));
       }
       spots.clear();
     };

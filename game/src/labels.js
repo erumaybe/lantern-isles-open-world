@@ -45,6 +45,7 @@ function drawLabels(ctx, game, view, project, quiet) {
       if (b.group === 'temple' && litIn(game.trials, 'temple') < 3) plate(b.x, b.y, ground(b.x, b.y) + 98, SIGN_NAMES[b.sign], { size: 15, fill: b.lit ? GOLD : DARK, color: b.lit ? '#3a2408' : '#ffe9a8' }, 900);
       if (b.group === 'pair' && b.lit && game.trials.pairLeft > 0) plate(b.x, b.y, ground(b.x, b.y) + 98, `${game.trials.pairLeft.toFixed(1)} s`, { size: 18, fill: '#d8402f' }, 1500);
     }
+    if (game.found.has('cave')) plate(world.cave.x, world.cave.y, ground(world.cave.x, world.cave.y) + world.cave.lift, world.cave.name, { fill: DARK }, 1600);
     for (const f of FOLK) {
       if (interaction?.person === f.id) continue;
       const news = hasNews(game, f.id);

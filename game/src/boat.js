@@ -8,7 +8,7 @@ const HULL = 30;
 const HULL_SPEED = 0.16; // what each step of the Swift Hull adds
 
 function createBoat(x, y, heading) {
-  return { x, y, heading, speed: 0, sail: 0, wake: 0 };
+  return { x, y, heading, speed: 0, spin: 0, sail: 0, wake: 0 }; // spin: how fast it is turning
 }
 
 const angleBetween = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -30,11 +30,16 @@ function stepBoat(boat, world, controls, dt, hasWindCharm, hull = 0, wind = { x:
   const top = (hasWindCharm ? WIND_CHARM_SPEED : TOP_SPEED) * (1 + HULL_SPEED * hull) * wind.pace;
   if (push > 0.05) {
     const turn = angleBetween(boat.heading, Math.atan2(controls.moveY, controls.moveX));
-    boat.heading += Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, turn));
+    // The tiller takes a moment to bite and eases off as the bow comes round, so that it never jerks.
+    const wish = Math.max(-TURN_RATE, Math.min(TURN_RATE, turn * 6));
+    boat.spin += (wish - boat.spin) * Math.min(1, dt * 9);
+    boat.heading += boat.spin * dt;
     const wanted = top * Math.max(0.15, Math.cos(turn));
     boat.speed += (wanted - boat.speed) * Math.min(1, dt * 1.8);
   } else {
     boat.speed *= Math.max(0, 1 - dt * 1.3);
+    boat.spin *= Math.max(0, 1 - dt * 5);
+    boat.heading += boat.spin * dt;
   }
   boat.sail += ((push > 0.05 ? 1 : 0.35) - boat.sail) * Math.min(1, dt * 4);
 

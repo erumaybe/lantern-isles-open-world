@@ -22,7 +22,7 @@ const TOWNSFOLK = [
 /** Wren trades moon shells for a string of lanterns that hangs on the boat from then on. */
 function wrenTalk(game) {
   const { tasks, player: { bag } } = game;
-  if (tasks.shells === 'done') return { text: 'Your lanterns look grand on the water! Follow the golden trail, and mind the reefs.', options: [goodbye('Fair winds')] };
+  if (tasks.shells === 'done') return Isles.chainTalk(game, 'wren') ?? { text: 'Your lanterns look grand on the water! Follow the golden trail, and mind the reefs.', options: [goodbye('Fair winds')] };
   if (bag.shells >= SHELLS_WANTED) {
     return {
       text: 'Five moon shells, and not a chip on them! These lanterns are for your boat. They will shine all night.',
@@ -57,24 +57,30 @@ function wrenTalk(game) {
 }
 
 function tildaTalk(game) {
+  const asked = Isles.chainTalk(game, 'tilda');
+  if (asked) return asked;
   if (isNight(game.quests.clock)) return { text: 'Out so late? Stay near the lamps. Slimes see further in the dark.', options: [goodbye('I will')] };
   if (litBeacons(game) >= 4) return { text: 'I can see your lights from my garden now. The whole isle sleeps better for it.', options: [goodbye('Thank you')] };
-  return { text: 'Fresh pears and sweet corn! I water them from Fernveil Falls. Take the north-west road and look for the pond.', options: [goodbye('I will visit')] };
+  return { text: 'The garden has never looked better. Come back when the pears are ripe!', options: [goodbye('I will')] };
 }
 
 function bramTalk(game) {
+  const asked = Isles.chainTalk(game, 'bram');
+  if (asked) return asked;
   const lit = litBeacons(game);
-  if (lit === 0) return { text: 'I light the lamps here, but the seven beacons need braver hands. Start with Harbor Light: follow the golden trail east.', options: [goodbye('On my way')] };
   if (lit === 7) return { text: 'Seven beacons, all burning! I never thought I would see it. You are the finest lamplighter of us all.', options: [goodbye('Thank you')] };
-  return { text: `${lit} of 7 beacons burning! Light them all before the first night and people will call you Dawnkeeper.`, options: [goodbye('I will try')] };
+  return { text: `${lit} of 7 beacons burning! Whoever wakes all seven is called Dawnkeeper, and there is a prize for doing it before the first night.`, options: [goodbye('I will try')] };
 }
 
-function fenTalk() {
-  return { text: 'See the broken tower across the water? We kept watch there before the beacons. Something was left behind at its foot.', options: [goodbye('I will look')] };
+function fenTalk(game) {
+  return Isles.chainTalk(game, 'fen') ?? { text: 'You have seen more of these isles than I did in seventy years. Sit a while, and tell me again about the cave.', options: [goodbye('Another time')] };
 }
 
 /** Whether a villager has a quest to give or a reward waiting. */
-const villagerNews = ({ tasks, player: { bag } }, id) => id === 'wren' && (tasks.shells === 'new' || (tasks.shells === 'active' && bag.shells >= SHELLS_WANTED));
+const villagerNews = (game, id) => {
+  const { tasks, player: { bag } } = game;
+  return (id === 'wren' && (tasks.shells === 'new' || (tasks.shells === 'active' && bag.shells >= SHELLS_WANTED))) || Isles.chainNews(game, id);
+};
 
 /** The shell hunt's line for the tracker, while it is on; the map marks the shell nearest the player. */
 function shellQuestLine({ tasks, loot, player }) {

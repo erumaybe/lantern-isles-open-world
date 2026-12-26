@@ -42,7 +42,7 @@ function stepLight(game, controls, dt) {
   light.rest = Math.max(0, light.rest - dt);
   const safe = inSafeLight(game, player.x, player.y);
   light.state = light.dark < 0.35 ? 'day' : safe ? 'safe' : light.charge < LOW ? 'low' : 'lantern';
-  let gain = -(player.aboard ? 1.15 : 0.85) * (1 + 0.6 * weather.storm) * (1 - 0.14 * player.bag.lamp);
+  let gain = -(player.aboard ? 1.15 : 0.85) * (1 + 0.6 * weather.storm) * (1 - 0.14 * player.bag.lamp) * (1 - Isles.SHARD_SAVING * player.bag.shards);
   if (light.state === 'day') gain = 12;
   else if (safe) gain = 16;
   else if (game.herald) gain = 8; // the six beacons feed the lantern from afar
@@ -78,6 +78,7 @@ function flareLantern(game) {
     return false;
   }
   light.charge -= cost;
+  game.stats.flares += 1;
   light.flare = FLARE.lasts;
   light.rest = FLARE.rest;
   const reach = light.full * FLARE.reach;
@@ -106,6 +107,7 @@ function hurtHunter(game, h, power) {
   if (h.health > 0) return false;
   game.light.hunters = game.light.hunters.filter((o) => o !== h);
   game.player.bag.glimmer += 1;
+  game.stats.foes += 1;
   game.player.bag.coins += 2;
   Isles.say(game.effects, '+1 glimmer', h.x, h.y, 50, '#c9b2ff', 24);
   Isles.burst(game.effects, 'spark', h.x, h.y, 24, 14, 110, game.random);

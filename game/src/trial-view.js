@@ -69,7 +69,7 @@ function createTrialView(scene, world, halo) {
     flame.add(tongues, glow);
     root.add(flame);
     scene.add(root);
-    return { id: b.id, flame, tongues };
+    return { id: b.id, root, flame, tongues };
   });
 
   // The temple's three signs, over its door. Each place holds all three; the game's order says which one shows.
@@ -88,7 +88,7 @@ function createTrialView(scene, world, halo) {
     glow.position.z = 9;
     root.add(glow);
     scene.add(root);
-    return { signs, glow };
+    return { root, signs, glow };
   });
 
   const fern = world.beacons.find((b) => b.id === 'fern');
@@ -102,11 +102,14 @@ function createTrialView(scene, world, halo) {
   beam.lookAt(to);
   scene.add(beam);
 
-  function update(game) {
+  /** What is further than `small` from the camera, and gives no light, is not drawn. */
+  function update(game, camera, small = 1e9) {
+    const far = (root) => Math.hypot(root.position.x - camera.position.x, root.position.z - camera.position.z) > small;
     const { trials, time } = game;
     for (const bowl of bowls) {
       const { lit } = trials.braziers.find((b) => b.id === bowl.id);
       bowl.flame.visible = lit;
+      bowl.root.visible = lit || !far(bowl.root);
       bowl.tongues.scale.set(1, 1 + Math.sin(time * 11 + bowl.id.length) * 0.12, 1);
       bowl.tongues.rotation.y = time * 1.7;
     }
@@ -114,6 +117,7 @@ function createTrialView(scene, world, halo) {
     places.forEach((place, i) => {
       for (const [sign, mesh] of Object.entries(place.signs)) mesh.visible = trials.order[i] === sign;
       place.glow.visible = i < done; // what has been answered shines
+      place.root.visible = done > 0 || !far(place.root);
     });
     beam.visible = trials.beamAge < BEAM_SECONDS;
     beam.material.opacity = 0.75 * Math.min(1, BEAM_SECONDS - trials.beamAge) * (0.85 + Math.sin(time * 8) * 0.15);

@@ -21,6 +21,8 @@ const NOTES = {
   bolt: [[1400, 0, 0.06], [90, 0.01, 0.4]],
   herald: [[73, 0, 1.4], [110, 0.1, 1.5], [116, 0.2, 1.4]],
   thunder: [],
+  shard: [[1047, 0, 0.2], [1319, 0.08, 0.24], [1568, 0.16, 0.3], [2093, 0.24, 0.5]],
+  fanfare: [[392, 0, 0.3], [523, 0.22, 0.3], [659, 0.44, 0.3], [784, 0.66, 0.9], [523, 0.68, 1], [1047, 1.2, 1.2], [659, 1.22, 1.3]],
   bite: [[880, 0, 0.07], [1175, 0.09, 0.07], [880, 0.18, 0.09]],
   craft: [[330, 0, 0.08], [330, 0.16, 0.08], [659, 0.32, 0.3]],
   splash: [[320, 0, 0.1], [420, 0.08, 0.14]],
@@ -49,11 +51,35 @@ function createSound() {
       audio = null; // no sound device: the game plays on in silence
     }
   }
+  /** Each sound is worked out once, in the background, and played from then on as one ready-made piece. */
+  const ready = new Map();
+  function prepare(name) {
+    const notes = NOTES[name];
+    ready.set(name, null);
+    const lasts = Math.max(...notes.map(([, delay, length]) => delay + length)) + 0.02;
+    const desk = new OfflineAudioContext(1, Math.ceil(lasts * audio.sampleRate), audio.sampleRate);
+    ring(desk, desk.destination, notes, 0);
+    desk.startRendering().then((piece) => ready.set(name, piece)).catch(() => {}); // failing that it is played note by note
+  }
   function play(name) {
     if (!audio || muted) return;
     if (RUMBLES[name]) music?.rumble(...RUMBLES[name]);
-    for (const [pitch, delay, length] of NOTES[name]) {
-      const at = audio.currentTime + delay;
+    const notes = NOTES[name];
+    if (notes.length === 0) return;
+    const piece = ready.get(name);
+    if (piece) {
+      const source = audio.createBufferSource();
+      source.buffer = piece;
+      source.connect(out);
+      source.start();
+      return;
+    }
+    if (!ready.has(name)) prepare(name);
+    ring(audio, out, notes, audio.currentTime);
+  }
+  function ring(audio, out, notes, from) {
+    for (const [pitch, delay, length] of notes) {
+      const at = from + delay;
       const tone = audio.createOscillator();
       const gain = audio.createGain();
       tone.type = 'triangle';

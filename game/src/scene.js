@@ -3,9 +3,9 @@
 (() => {
 const Isles = (globalThis.Isles ??= {});
 const THREE = globalThis.THREE;
-const { createBoatModel, createCreatureModel, createKit, createPerson, createSea, createSky, createTerrain, flankAt, hourAt, plain, shared, solid, leafy, leafyFar, lamplight, fire, shapes } = Isles;
+const { createBoatModel, createCreatureModel, createKit, createPerson, createSea, createSky, createTerrain, flankAt, fuse, settle, hourAt, plain, shared, solidMany, leafy, leafyFar, lamplight, fire, shapes } = Isles;
 const { createAtmosphere, createPoints, createTrialView, createUltra, duskOf, lower, setRich, tierOf, PILGRIM, PILGRIM_LOOK } = Isles;
-const { createGulls, createNightView, fallsWater, TOWNSFOLK, weatherHour } = Isles;
+const { createButterflies, createGulls, createNightView, fallsWater, TOWNSFOLK, weatherHour } = Isles;
 const { ELDER, MARKET, HERO, KEEPER, VILLAGERS, LAMP_HEIGHT, SCENERY_MODELS } = Isles;
 
 const FOV = 58;
@@ -25,13 +25,15 @@ const PEOPLE = [
   { ...PILGRIM, look: PILGRIM_LOOK, facing: 1.2 },
   ...TOWNSFOLK.map((v) => ({ ...v, look: LOOKS[v.id] })),
 ];
-/** The ladder of levels, from High's full beauty to what an old laptop can draw: pixels, shadow map, how often it is redrawn, reach of the grass, lamps, reach of the finer trees. */
+/** The ladder of levels, from High's full beauty to what an old laptop can draw: pixels, shadow map, how often it is redrawn, reach of the grass, lamps, reach of the finer trees.
+ * The low ones also stop drawing what is only a few points high from there: `small` things beyond that far, and `folk` in one piece, without
+ * their idle sway. */
 const LEVELS = [
   { ratio: 2, shadow: 2048, every: 1, grass: 1300, lamps: 6, fine: 1100 },
   { ratio: 1, shadow: 2048, every: 2, grass: 900, lamps: 6, fine: 800 },
-  { ratio: 0.85, shadow: 1024, every: 3, grass: 480, lamps: 3, fine: 360 },
-  { ratio: 0.7, shadow: 1024, every: 4, grass: 320, lamps: 3, fine: 220 },
-  { ratio: 0.55, shadow: 512, every: 6, grass: 170, lamps: 3, fine: 110 },
+  { ratio: 0.85, shadow: 1024, every: 3, grass: 480, lamps: 3, fine: 360, small: 1900, folk: 420 },
+  { ratio: 0.7, shadow: 1024, every: 4, grass: 320, lamps: 3, fine: 220, small: 1600, folk: 260 },
+  { ratio: 0.55, shadow: 512, every: 6, grass: 170, lamps: 3, fine: 110, small: 1300, folk: 190 },
 ];
 /**
  * Ultra: only ever by the player's own choice (quality.js). `least` draws at more pixels than a plain screen has, and
@@ -78,6 +80,7 @@ function createView(canvas, world) {
   const trials = createTrialView(scene, world, halo);
   const air = createAtmosphere(scene, world, LAMP_POSTS, halo);
   const gulls = createGulls(scene);
+  const butterflies = createButterflies(scene, world);
   const trail = createTrail(scene, world);
   const loot = createLootView(scene, world);
   const sparkle = createSparkle(scene, world);
@@ -102,7 +105,14 @@ function createView(canvas, world) {
     const person = createPerson(p.look);
     person.root.position.set(p.x, world.footingAt(p.x, p.y), p.y);
     scene.add(person.root);
-    return { ...p, person, turn: p.facing };
+    // The same person in one piece, for when they are far away.
+    const statue = new THREE.Group();
+    person.root.position.set(0, 0, 0);
+    statue.add(...fuse([person.root]));
+    person.root.position.set(p.x, world.footingAt(p.x, p.y), p.y);
+    statue.position.copy(person.root.position);
+    scene.add(statue);
+    return { ...p, person, statue, turn: p.facing };
   });
   const beasts = new Map();
   // Everything that only shows in a fight is made ready now, so that the first blow does not wait for its shaders.
@@ -240,14 +250,32 @@ function createView(canvas, world) {
     camera.updateMatrixWorld();
   }
 
+  /** Sets the camera where a film wants it; play afterwards starts afresh behind the hero. */
+  function shoot({ eye, at, hero: shown, shift = 0 }) {
+    hero.root.visible = shown;
+    camera.fov = 50;
+    camera.position.set(eye[0], Math.max(eye[1], world.footingAt(eye[0], eye[2]) + 20), eye[2]);
+    camera.lookAt(...at);
+    if (shift) camera.setViewOffset(size.w, size.h, -size.w * shift, 0, size.w, size.h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    look.yaw = Math.atan2(at[2] - eye[2], at[0] - eye[0]);
+    look.set = false;
+  }
+
   // ---- one frame
-  function draw(game, dt) {
+  /** `film` (ending.js) takes the camera and the hour out of the game's hands. */
+  function draw(real, dt, film = null) {
     resize();
+    // For the film the hero stands where it looks, so that lights and shadows go there too. The game itself is not touched.
+    const game = film ? { ...real, player: { ...real.player, ...film.focus, aboard: false, moving: false, roll: 0, swing: 0, guard: 0, parried: 0, hurtFor: 0 }, creatures: [], herald: null, light: { ...real.light, hunters: [], dark: 0, flare: 0, state: 'day' } } : real;
     const { player, quests, time } = game;
     const { weather, light } = game;
-    const hour = weatherHour(hourAt(quests.clock), weather);
+    const hour = weatherHour(hourAt(film?.clock ?? quests.clock), weather);
     placeHero(game, dt);
-    follow(game, dt);
+    if (film) shoot(film);
+    else follow(game, dt);
 
     const haze = (HAZE + (NIGHT_HAZE - HAZE) * hour.deep) * (1 - 0.7 * weather.fog) * (1 - 0.3 * weather.storm);
     scene.fog.color.copy(hour.horizon);
@@ -266,7 +294,7 @@ function createView(canvas, world) {
     shared.uTime.value = time;
     shared.uHero.value.set(player.x, heroHeight, player.aboard ? 1e6 : player.y);
     const eye = new THREE.Vector3(player.x, heroHeight + 36, player.y);
-    shared.uSeeDepth.value = eye.distanceTo(camera.position) - 34;
+    shared.uSeeDepth.value = film ? 0 : eye.distanceTo(camera.position) - 34; // a film looks at more than the hero
     eye.project(camera);
     const [pw, ph] = [size.w * size.ratio, size.h * size.ratio];
     shared.uSeeAt.value.set((eye.x * 0.5 + 0.5) * pw, (eye.y * 0.5 + 0.5) * ph);
@@ -284,15 +312,16 @@ function createView(canvas, world) {
     sky.update(hour, camera, time);
     sea.update(hour, time, haze, lit, weather.storm);
     terrain.update(camera, draws.grass);
-    still.update(camera, draws.fine, draws.rich);
+    still.update(camera, draws, sun.target.position);
     air.update(hour, time);
     gulls.update(hour, time);
+    butterflies.update(hour, time, weather);
     still.falls.light(hour);
     for (const { glow } of glows) glow.material.opacity = Math.min(1, hour.dark * (0.3 + 0.0055 * light.charge + 0.06 * Math.sin(time * 9)) + light.flare * 0.5);
     tops.update(game, hour, camera);
-    trials.update(game);
+    trials.update(game, camera, draws.small);
     trail.update(game);
-    loot.update(game);
+    loot.update(game, camera, draws.small);
     sparkle.update(game, hour, size.h * size.ratio);
     if (tier.ultra) ultra.update(game, hour, camera, size.h * size.ratio);
     flares.begin();
@@ -300,15 +329,21 @@ function createView(canvas, world) {
     for (const f of game.effects.flares) flares.add(f.x, world.footingAt(f.x, f.y) + f.z, f.y, f.size, f.age / f.life, f.color);
     night.update(game, hour, camera, flares, tier.ultra);
     flares.end();
-    for (const f of folk) {
-      f.person.root.visible = Math.hypot(player.x - f.x, player.y - f.y) < 1000;
-      if (!f.person.root.visible) continue;
-      const near = !f.fixed && Math.hypot(player.x - f.x, player.y - f.y) < 170;
-      const wanted = near ? Math.atan2(player.y - f.y, player.x - f.x) : f.facing;
-      f.turn += turnTo(f.turn, wanted) * (dt === 0 ? 1 : ease(5, dt));
-      f.person.root.rotation.y = -f.turn;
-      f.person.pose({ time: time * 0.9 + f.x });
-    }
+    folk.forEach((f, i) => {
+      const spot = film?.gather ? Isles.gatherAt(i, folk.length) : f;
+      const away = Math.hypot(player.x - spot.x, player.y - spot.y);
+      const whole = away < (draws.folk ?? 1000);
+      f.person.root.visible = whole;
+      f.statue.visible = !whole && away < 1000;
+      if (!whole && !f.statue.visible) return;
+      const near = !f.fixed && !film && away < 170;
+      const wanted = near ? Math.atan2(player.y - f.y, player.x - f.x) : spot.facing;
+      f.turn = film ? wanted : f.turn + turnTo(f.turn, wanted) * (dt === 0 ? 1 : ease(5, dt));
+      const body = whole ? f.person.root : f.statue;
+      body.position.set(spot.x, world.footingAt(spot.x, spot.y), spot.y);
+      body.rotation.y = -f.turn;
+      if (whole) f.person.pose({ time: time * 0.9 + f.x });
+    });
     renderer.render(scene, camera);
   }
 
@@ -503,7 +538,7 @@ function buildStill(scene, world) {
     const name = `${kind}/${variant}`;
     if (!models.has(name)) models.set(name, [true, false].map((fine) => SCENERY_MODELS[kind](Number(variant), fine).build().body));
     const leaves = ['oak', 'pine', 'palm', 'bush'].includes(kind);
-    const [near, far] = models.get(name).map((shape, i) => new THREE.InstancedMesh(shape, leaves ? [leafy, leafyFar][i] : solid, list.length));
+    const [near, far] = models.get(name).map((shape, i) => new THREE.InstancedMesh(shape, leaves ? [leafy, leafyFar][i] : solidMany, list.length));
     list.forEach((p, i) => {
       // Each one is its own: how tall, how stout, which way it leans, and a shade of its own colour.
       const [a, b, c] = [chance(p, 1), chance(p, 2), chance(p, 3)];
@@ -524,17 +559,17 @@ function buildStill(scene, world) {
     Object.assign(far, { instanceMatrix: near.instanceMatrix, instanceColor: near.instanceColor, boundingSphere: near.boundingSphere });
     for (const mesh of [near, far]) {
       mesh.castShadow = mesh.receiveShadow = true;
-      scene.add(mesh);
+      scene.add(settle(mesh));
     }
-    squares.push({ near, far, rich: null, name });
+    squares.push({ near, far, rich: null, name, n: squares.length });
   }
 
+  const buildings = []; // they never move: fused below into one draw for each skin and square
   const put = (kit, x, y, turn = 0, height = world.heightAt(x, y)) => {
     const model = kit.mesh();
     model.position.set(x, height, y);
     model.rotation.y = turn;
-    scene.add(model);
-    return model;
+    buildings.push(model);
   };
   for (const h of world.houses) put(Isles.house(h.hue), h.x, h.y, Math.PI / 2 - h.turn);
   put(Isles.temple(), 4270, 945);
@@ -543,6 +578,7 @@ function buildStill(scene, world) {
   for (const s of world.stalls) put(s.id === 'fish' ? Isles.fishStall() : Isles.fruitStall(), s.x, s.y, Math.PI / 2 - s.turn);
   const tower = world.sights.find((s) => s.id === 'tower');
   put(Isles.watchtower(), tower.x, tower.y, -2.2);
+  put(Isles.smugglersCave(world.cave), world.cave.x, world.cave.y, -world.cave.turn);
   const [cliff, pond] = [world.cliff, world.ponds[0]];
   put(Isles.fallsCliff(), cliff.x, cliff.y, Math.PI / 2 - cliff.turn);
   const falls = fallsWater(world.heightAt(cliff.x, cliff.y) - world.heightAt(pond.x + pond.rx * 1.12, pond.y) + 5);
@@ -568,8 +604,62 @@ function buildStill(scene, world) {
     }
   }
 
-  /** Draws each square's models fine up to `fine` away, rough beyond, and (Ultra) at their richest up to `lush`. */
-  function update(camera, fine, lush = 0) {
+  for (const mesh of fuse(buildings, 1100)) scene.add(settle(mesh));
+
+  // The low levels draw all rough trees and stones of a kind at once, however many squares they stand in: one draw for those near
+  // enough to throw a shadow into the picture, and one for the rest in view.
+  const herds = new Map();
+  for (const square of squares) {
+    if (!herds.has(square.name)) herds.set(square.name, { squares: [], sets: null });
+    herds.get(square.name).squares.push(square);
+  }
+  const frustum = new THREE.Frustum();
+  const seen = new THREE.Matrix4();
+  const wide = new THREE.Sphere();
+  function herd(shadowsAt) {
+    for (const h of herds.values()) {
+      if (!h.sets) {
+        const { far } = h.squares[0];
+        const most = h.squares.reduce((n, s) => n + s.far.count, 0);
+        h.sets = [true, false].map((shadow) => {
+          const mesh = new THREE.InstancedMesh(far.geometry, far.material, most);
+          mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
+          mesh.castShadow = shadow;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false; // its squares are looked at one by one below
+          scene.add(settle(mesh));
+          return { mesh, key: null };
+        });
+      }
+      const chosen = [[], []];
+      for (const square of h.squares) {
+        const { far } = square;
+        if (!far.visible) continue;
+        far.visible = false;
+        const { center, radius } = far.boundingSphere;
+        const shades = Math.abs(center.x - shadowsAt.x) < SPAN * 1.45 + radius && Math.abs(center.z - shadowsAt.z) < SPAN * 1.45 + radius;
+        wide.set(center, radius + 60);
+        if (shades || frustum.intersectsSphere(wide)) chosen[shades ? 0 : 1].push(square);
+      }
+      h.sets.forEach((set, i) => {
+        const key = chosen[i].map((s) => s.n).join();
+        set.mesh.visible = chosen[i].length > 0;
+        if (key === set.key) return;
+        set.key = key;
+        let n = 0;
+        for (const { far } of chosen[i]) {
+          set.mesh.instanceMatrix.array.set(far.instanceMatrix.array, n * 16);
+          set.mesh.instanceColor.array.set(far.instanceColor.array, n * 3);
+          n += far.count;
+        }
+        set.mesh.count = n;
+        set.mesh.instanceMatrix.needsUpdate = set.mesh.instanceColor.needsUpdate = true;
+      });
+    }
+  }
+
+  /** Draws each square's models fine up to `fine` away, rough beyond, and (Ultra) at their richest up to `rich`. */
+  function update(camera, { fine, rich: lush = 0, small }, shadowsAt) {
     for (const { near, far, rich } of squares) {
       const away = near.boundingSphere.center.distanceTo(camera.position) - near.boundingSphere.radius;
       const best = rich !== null && away < lush;
@@ -577,6 +667,10 @@ function buildStill(scene, world) {
       near.visible = !best && away < fine;
       far.visible = !best && !near.visible && away < 4200;
     }
+    if (small) {
+      frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      herd(shadowsAt);
+    } else for (const { sets } of herds.values()) for (const { mesh } of sets ?? []) mesh.visible = false;
   }
   /** Ultra's trees and bushes, made when first asked for; they stand exactly where the others do. */
   function setUltra(on) {
@@ -636,6 +730,15 @@ function createTops(scene, world) {
   });
   // The crater's glow on the smoke above it.
   const v = world.volcano;
+  // The crystals of the Smugglers' Cave light its walls.
+  const { cave } = world;
+  for (const [along, side, wide] of [[-50, 34, 150], [-50, -30, 140], [122, 56, 90], [120, -60, 100]]) {
+    const shine = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: '#4fb4ff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    const [x, y] = [cave.x + Math.cos(cave.turn) * along - Math.sin(cave.turn) * side, cave.y + Math.sin(cave.turn) * along + Math.cos(cave.turn) * side];
+    shine.position.set(x, world.footingAt(x, y) + 26, y);
+    shine.scale.setScalar(wide);
+    scene.add(shine);
+  }
   const crater = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: '#ff5a1c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   crater.position.set(v.x, world.heightAt(v.x, v.y) + v.height + 20, v.y);
   scene.add(crater);
@@ -746,7 +849,7 @@ function createTrail(scene, world) {
 
 /** Chests and things to pick up. */
 function createLootView(scene, world) {
-  const shapesOf = { oil: Isles.flask, bread: Isles.bread, crate: Isles.crate, key: Isles.lostKey, shells: Isles.moonShell };
+  const shapesOf = { oil: Isles.flask, bread: Isles.bread, crate: Isles.crate, key: Isles.lostKey, shells: Isles.moonShell, shards: Isles.starShard };
   const shown = new Map();
   const coinShape = Isles.coin().build().glow;
   const coins = new THREE.InstancedMesh(coinShape, new THREE.MeshBasicMaterial({ vertexColors: true }), 400);
@@ -768,7 +871,8 @@ function createLootView(scene, world) {
     seen.add(thing);
     return model.root;
   };
-  function update(game) {
+  /** Things further than `small` from the camera are not drawn. */
+  function update(game, camera, small = 1e9) {
     const { time } = game;
     seen = new Set();
     let n = 0;
@@ -791,6 +895,7 @@ function createLootView(scene, world) {
       scene.remove(model.root);
       shown.delete(thing);
     }
+    for (const { root } of shown.values()) root.visible = Math.hypot(root.position.x - camera.position.x, root.position.z - camera.position.z) < small;
     coins.count = n;
     coins.instanceMatrix.needsUpdate = true;
   }

@@ -13,6 +13,10 @@ Explore three islands — Fernhollow, Sunspit, and the volcanic Cinderpeak — o
 - **Weather.** Rain, fog and storms come and go. Storm wind and waves push the boat about, and lit beacons reach further through them.
 - **Fishing and cargo.** Four fishing spots, four kinds of fish (one bites only at night), and deliveries between traders on the three islands.
 - **The workshop.** Marlow the Shipwright, by the harbour, turns coins, driftwood and glimmers into a faster hull, a wider lantern and a stronger flare.
+- **A proper ending.** Light the seventh beacon and the camera sweeps over the lit isles as the dawn breaks. The villagers name you Dawnkeeper, your voyage is counted up, and the credits roll. Then start anew, or keep exploring.
+- **Your voyage is saved** in the browser as you play. The title offers Continue whenever there is a save.
+- **Quests.** Wren, Tilda, Bram and Old Fen each have a chain of quests, eighteen in all with the others. They pay in coins, upgrades and star shards, and none is needed to win.
+- **Treasure.** Eight star shards make you hardier and your lantern last longer. An old chart marks three buried chests and the hidden Smugglers' Cave.
 - **Music and sound made in code**, following the hour, the weather and the danger. N turns all sound off, B only the music.
 
 ## How to play
@@ -25,7 +29,17 @@ python3 -m http.server 8000
 
 then open `http://localhost:8000` in Chrome.
 
-Controls: WASD to walk, mouse drag to look, click to attack, Space to dodge, right-click to parry, E to interact, R to flare the lantern, Q to eat bread, M for the map, N for sound, B for music, H to show or hide the controls.
+Controls: WASD to walk, mouse drag to look, click to attack, Space to dodge, right-click to parry, E to interact, R to flare the lantern, Q to eat bread, M for the map, N for sound, B for music, H to show or hide the controls. On the title, Enter continues a saved voyage and 2 begins a new one.
+
+## Checks
+
+```
+node tools/play-check.mjs        # a bot plays the whole game
+node tools/rules-check.mjs       # trials, fights, the clock
+node tools/features-check.mjs    # lantern, weather, Storm Herald, fishing
+node tools/round3-check.mjs      # ending, saves, quests, treasure
+node tools/browser-check.mjs     # the running page, in headless Chrome
+```
 
 ## Built by
 

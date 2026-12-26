@@ -1,5 +1,5 @@
 // Plays the running page with real key and mouse events in headless Chrome and checks what happens.
-// Pictures go to out/check/. Run: node tools/browser-check.mjs [play | combat | folk | quests | sail | quality | ends | light] [port]
+// Pictures go to out/check/. Run: node tools/browser-check.mjs [play | combat | folk | quests | sail | quality | ends | light | voyage] [port]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openBrowser } from './browser.mjs';
 
@@ -32,7 +32,7 @@ const drag = async (x, y, dx, dy) => {
   await seen();
 };
 const keep = async (name) => writeFileSync(new URL(`${name}.jpg`, out), await page.picture(85));
-const peek = (what) => page.evaluate(`(({ game, look, screen, draws, quality, setting }) => (${what}))(Isles.peek())`);
+const peek = (what) => page.evaluate(`(({ game, look, screen, draws, quality, setting, ending, kept }) => (${what}))(Isles.peek())`);
 let failed = 0;
 const check = (what, ok, got) => {
   if (!ok) failed += 1;
@@ -343,6 +343,63 @@ const PARTS = {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 1, mobile: false });
     await start('?shot=keeper&seed=1');
     await keep('narrow');
+  },
+  /** Saving, Continue, and the ending from the last light to the free roaming after it. */
+  async voyage() {
+    await start('?seed=1');
+    await page.evaluate('localStorage.clear()');
+    await start('?seed=1&save=1');
+    check('with no save the title offers none', (await peek('kept')) === null, await peek('kept'));
+    await key('Enter', 'Enter');
+    await page.evaluate("(({ game }) => { game.creatures = []; game.quests.clock = 100; for (const id of ['harbor', 'moss']) Object.assign(game.quests.beacons.find((b) => b.id === id), { lit: true, litAt: 90 }); Object.assign(game.player.bag, { coins: 77, lamp: 1, shells: 2, shards: 1 }); Object.assign(game.tasks.chain.bram, { step: 1, active: true, from: 0 }); })(Isles.peek())");
+    await page.wait(600);
+    check('a lit beacon saves the voyage', (await page.evaluate("Boolean(localStorage.getItem('lantern-isles-voyage'))")) === true, await page.evaluate("(localStorage.getItem('lantern-isles-voyage') ?? '').length"));
+
+    await start('?seed=1&save=1');
+    check('the title now offers to continue', (await peek('screen')) === 'title' && (await peek('kept?.bag.coins')) === 77, await peek('[screen, kept?.bag.coins]'));
+    await keep('continue');
+    await key('Enter', 'Enter');
+    const back = await peek('[screen, Isles.litCount(game.quests), game.player.bag.coins, game.player.bag.lamp, game.player.bag.shells, game.player.bag.shards, game.tasks.chain.bram.step]');
+    check('Continue takes the voyage up where it was left', JSON.stringify(back) === JSON.stringify(['play', 2, 77, 1, 2, 1, 1]), back);
+    await start('?seed=1');
+    check('a voyage with a set seed starts afresh all the same', (await peek('kept')) === null && (await peek('game.player.bag.coins')) === 0, await peek('game.player.bag.coins'));
+    await start('?seed=1&save=1');
+    await key('Digit2', '2');
+    check('New voyage starts afresh, and the save stays for now', (await peek('screen')) === 'play' && (await peek('Isles.litCount(game.quests)')) === 0 && (await page.evaluate("JSON.parse(localStorage.getItem('lantern-isles-voyage')).bag.coins")) === 77, await peek('Isles.litCount(game.quests)'));
+    await page.evaluate("localStorage.setItem('lantern-isles-voyage-before', localStorage.getItem('lantern-isles-voyage')); localStorage.setItem('lantern-isles-voyage', '{\"v\":1,\"bag\"')");
+    await start('?seed=1&save=1');
+    check('a spoiled save gives way to the one before it', (await peek('kept?.bag.coins')) === 77, await peek('kept?.bag.coins'));
+    await page.evaluate("localStorage.setItem('lantern-isles-voyage', 'x'); localStorage.setItem('lantern-isles-voyage-before', '[]')");
+    await start('?seed=1&save=1');
+    check('with both spoiled the title is as new', (await peek('kept')) === null && (await peek('screen')) === 'title', await peek('screen'));
+
+    // The last light, on the running page.
+    await key('Enter', 'Enter');
+    await page.evaluate("(({ game }) => { game.creatures = []; game.quests.clock = 900; game.heraldBeaten = true; for (const b of game.quests.beacons) if (b.id !== 'harbor') Object.assign(b, { lit: true, litAt: 800 }); game.quests.chosen = 'harbor'; game.player.bag.oil = 3; const b = game.quests.beacons.find((q) => q.id === 'harbor'); Object.assign(game.player, { x: b.x, y: b.y + 62 }); })(Isles.peek())");
+    await page.wait(500);
+    await key('KeyE', 'e');
+    for (let i = 0; i < 40 && (await peek('screen')) !== 'over'; i++) await page.wait(100);
+    check('the last light begins the film', (await peek('screen')) === 'over' && (await peek('ending?.stage')) === 'film', await peek('[screen, ending?.stage, game.over]'));
+    await page.wait(1500);
+    await keep('film');
+    for (const stage of ['ceremony', 'stats', 'credits']) {
+      await key('Enter', 'Enter');
+      check(`Enter goes on to the ${stage}`, (await peek('ending?.stage')) === stage, await peek('ending?.stage'));
+      await page.wait(1200);
+      await keep(stage);
+    }
+    await key('Escape', 'Escape');
+    await page.wait(1500);
+    check('Esc goes on exploring, with no second ending', (await peek('screen')) === 'play' && (await peek('ending')) === null && (await peek('game.over')) === 'won', await peek('[screen, ending, game.over]'));
+    const x = await peek('[game.player.x, game.player.y]');
+    await key('KeyW', 'w', 700);
+    const y = await peek('[game.player.x, game.player.y]');
+    check('and the hero still walks', Math.hypot(y[0] - x[0], y[1] - x[1]) > 10, Math.hypot(y[0] - x[0], y[1] - x[1]));
+    await start('?seed=1&save=1');
+    await key('Enter', 'Enter');
+    await page.wait(700);
+    check('nor does the ending come again after Continue', (await peek('screen')) === 'play' && (await peek('game.over')) === 'won' && (await peek('game.crowned')) === true, await peek('[screen, game.over, game.crowned]'));
+    await page.evaluate('localStorage.clear()');
   },
 };
 
