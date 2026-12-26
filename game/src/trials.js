@@ -144,7 +144,7 @@ function ownTrial(game, beacon) {
     case 'dune': {
       const [king] = guardsOf(game, beacon.id);
       if (!king) return ready('Guard beaten 1/1: go light it');
-      return { ready: false, need: `Guarded: King Crab ${king.health}/${KINDS.king.health}`, help: 'The King Crab guards Dune Light. Beat it with your sword', step: { x: king.x, y: king.y, hint: 'Beat the King Crab (click)', foe: king } };
+      return { ready: false, need: `Guarded: King Crab ${king.health}/${KINDS.king.health}`, help: 'The King Crab guards Dune Light. Beat it in a fight', step: { x: king.x, y: king.y, hint: 'Beat the King Crab (click)', foe: king } };
     }
     case 'ash': {
       if (bag.heart > 0) return ready('Ember 1/1: ready to light');

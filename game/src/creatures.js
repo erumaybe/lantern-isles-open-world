@@ -16,6 +16,7 @@ const KINDS = {
 /** By night they see further, run faster and hit harder; their wind-ups stay as long, so a parry is timed the same. */
 const NIGHT = { sight: 1.25, speed: 1.12, damage: 1.25 };
 const LEASH = 300; // how far from what it guards a guard will chase
+const ROUSED = { lasts: 6, sight: 560, leash: 580, stray: 560 }; // struck from afar, it comes for whoever did it
 const GLINT = 0.36; // seconds before a blow lands that it flashes: the cue to parry or roll
 /**
  * How each attack goes: it starts within `from` of the player, winds up for `windup` seconds, rushes for `dash` seconds at
@@ -66,7 +67,7 @@ function createCreatures(world, player, random, chests) {
 
 function createCreature(kind, x, y, random) {
   return { kind, x, y, homeX: x, homeY: y, health: KINDS[kind].health, facing: 0, age: random() * 9, wanderFor: 0, hurtFor: 0, pushX: 0, pushY: 0, guards: null,
-    state: 'roam', clock: 0, move: null, landed: false, turn: 0, rested: 0, open: false };
+    state: 'roam', clock: 0, move: null, landed: false, turn: 0, rested: 0, open: false, roused: 0 };
 }
 
 /** Whether a blow is about to land: the glint shows. */
@@ -128,12 +129,14 @@ function stepCreatures(creatures, world, player, dt, random, night, on) {
     c.age += dt;
     c.hurtFor = Math.max(0, c.hurtFor - dt);
     c.rested = Math.max(0, c.rested - dt);
+    c.roused = Math.max(0, c.roused - dt);
+    const angry = c.roused > 0;
     const dx = player.x - c.x;
     const dy = player.y - c.y;
     const gap = Math.hypot(dx, dy);
     const strayed = Math.hypot(c.x - c.homeX, c.y - c.homeY);
     const homeward = Math.hypot(player.x - c.homeX, player.y - c.homeY);
-    const chasing = !player.aboard && gap < kind.sight * (night ? NIGHT.sight : 1) && strayed < 380 && (!c.guards || homeward < LEASH) && !(night && !c.guards && on.lit?.(player.x, player.y));
+    const chasing = !player.aboard && gap < (angry ? ROUSED.sight : kind.sight * (night ? NIGHT.sight : 1)) && strayed < (angry ? ROUSED.stray : 380) && (!c.guards || homeward < (angry ? ROUSED.leash : LEASH)) && !(night && !c.guards && on.lit?.(player.x, player.y));
     let speed = 0;
     if (c.state === 'roam') {
       if (chasing) {
@@ -198,6 +201,7 @@ function strikeCreature(creature, x, y, power = 1) {
   const push = KINDS[creature.kind].boss ? 130 : 420;
   creature.health = Math.max(0, creature.health - power);
   creature.hurtFor = 0.3;
+  creature.roused = ROUSED.lasts;
   creature.pushX = Math.cos(away) * push;
   creature.pushY = Math.sin(away) * push;
   return creature.health <= 0;

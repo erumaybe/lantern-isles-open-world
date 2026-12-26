@@ -14,12 +14,12 @@ function drawLabels(ctx, game, view, project, quiet) {
   const talk = quiet ? null : dialogBox(game, view);
   const free = (x, y, w, h) => {
     if (talk && x - w / 2 < talk.x + talk.w && y + h / 2 > talk.y) return false;
-    if (x - w / 2 < 8 || x + w / 2 > view.w - 8 || y < 132 || y > view.h - 150) return false;
-    if (x - w / 2 < (quiet ? 600 : 334) && y < (quiet ? view.h : taskHeight(game) + 36)) return false;
-    if (x + w / 2 > view.w - 306 && y < 262) return false;
-    if (x + w / 2 > view.w - 270 && y + h / 2 > view.h - 200) return false;
-    if (!quiet && game.herald && y < 214 && Math.abs(x - view.w / 2) < 330) return false;
-    if (game.fishing && !quiet && x + w / 2 > view.w - 452 && y - h / 2 < 402) return false;
+    if (x - w / 2 < 8 || x + w / 2 > view.w - 8 || y < 132 || y > view.h - 118) return false;
+    if (x - w / 2 < (quiet ? 600 : Isles.TASK_W + 28) && y < (quiet ? view.h : taskHeight(game) + 34)) return false;
+    if (quiet ? x + w / 2 > view.w - 268 : x + w / 2 > view.w - Isles.MINI.w - 28 && y < Isles.MINI.h + 32) return false;
+    if (x + w / 2 > view.w - 250 && y + h / 2 > view.h - 200) return false;
+    if (!quiet && game.herald && y < 224 && Math.abs(x - view.w / 2) < 330) return false;
+    if (game.fishing && !quiet && x + w / 2 > view.w - 452 && y - h / 2 < Isles.MINI.h + 170) return false;
     return taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + 4 || Math.abs(t.y - y) > (t.h + h) / 2 + 3);
   };
   const plate = (x, y, height, text, options, reach = 3200, lower = height) => {

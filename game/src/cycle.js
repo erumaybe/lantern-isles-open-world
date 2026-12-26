@@ -28,5 +28,26 @@ function nightfall(clock) {
 }
 const isNight = (clock) => timeOfDay(clock).phase === 'Night';
 
-Object.assign(Isles, { CYCLE, FIRST_NIGHT, timeOfDay, nightfall, isNight });
+/** The hour each phase begins at, on a clock of 24. Within a phase the hands move evenly. */
+const HOURS = { Dawn: 4.5, Day: 6, Dusk: 17, Night: 20 };
+/** What the clock counts down to in each phase: the night while it is light, then the dawn, then the day. */
+const COMING = { Day: 'Night', Dusk: 'Night', Night: 'Dawn', Dawn: 'Day' };
+/** The hour on the isles' clock: {hour, minute, text}, as in 14:32. */
+function hourOfDay(clock) {
+  const { phase, into } = timeOfDay(clock);
+  const next = PHASES[(PHASES.findIndex((p) => p.name === phase) + 1) % PHASES.length].name;
+  const minutes = Math.floor((HOURS[phase] + ((HOURS[next] - HOURS[phase] + 24) % 24) * into) * 60 + 1e-6) % 1440;
+  const [hour, minute] = [Math.floor(minutes / 60), minutes % 60];
+  return { hour, minute, text: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` };
+}
+/** What comes next and in how many seconds of play: {name, left, text}, as in "Night in 3:12". */
+function comingUp(clock) {
+  const { phase, second } = timeOfDay(clock);
+  const name = COMING[phase];
+  const left = (PHASES.find((p) => p.name === name).from - second + CYCLE) % CYCLE;
+  const whole = Math.ceil(left - 1e-6);
+  return { name, left, text: `${name} in ${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}` };
+}
+
+Object.assign(Isles, { PHASES, hourOfDay, comingUp, CYCLE, FIRST_NIGHT, timeOfDay, nightfall, isNight });
 })();

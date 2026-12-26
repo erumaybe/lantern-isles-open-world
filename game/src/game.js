@@ -15,6 +15,7 @@ const { createRouteFinder } = Isles;
 const { createTasks, createTrials, pickOption, stepTalk, stepTrials } = Isles;
 const { stepChains, stepDiscoveries, stepShards } = Isles;
 const { createLight, createWeather, hurtHunter, inBeaconLight, stepFishing, stepHerald, stepLight, stepWeather, strikeHerald, HERALD, windOn } = Isles;
+const { roleOf, shoot, stepArrows } = Isles;
 const { burst, createEffects, emit, flare, say, stepEffects } = Isles;
 
 const STEP = 1 / 60;
@@ -25,14 +26,15 @@ const LAMP_HEIGHT = 232;
 const FIRST_NIGHT_COINS = 50; // the bonus for all seven beacons before the first night
 const RIPOSTE = 2; // what the first hit after a parry adds
 
-const NO_CONTROLS = { moveX: 0, moveY: 0, attack: false, dodge: false, parry: false, flare: false, aim: null, interact: false, eat: false, pick: null }; // pick: an option of the open talk, from 0
+const NO_CONTROLS = { moveX: 0, moveY: 0, attack: false, aiming: false, loose: false, dodge: false, parry: false, flare: false, aim: null, interact: false, eat: false, pick: null };
+// aim: the way a blow or shot goes; aiming: the bow is held drawn; loose: it is let go; pick: an option of the open talk, from 0
 
-/** A new voyage. With `finale` (as the page plays it) the Storm Herald comes to guard the last beacon; without, each beacon's own trial is all there is. */
-function createGame(seed, { finale = false } = {}) {
+/** A new voyage. With `finale` (as the page plays it) the Storm Herald comes to guard the last beacon; without, each beacon's own trial is all there is. `hero` is who sails: {role, sex}, see heroes.js. */
+function createGame(seed, { finale = false, hero } = {}) {
   const random = createRandom(seed);
   const world = createWorld();
   const dock = world.dockById['green-dock'];
-  const player = createPlayer(START.x, START.y);
+  const player = createPlayer(START.x, START.y, hero);
   const loot = createLoot(world, random);
   const game = {
     seed, random, world, player,
@@ -49,6 +51,7 @@ function createGame(seed, { finale = false } = {}) {
     stats: { earned: 0, fish: 0, shells: 0, crates: 0, flares: 0, foes: 0, water: 0, pears: 0 }, // what the voyage is counted up by
     fishing: null, catchWorth: 0, lastCatch: null, // see fishing.js
     found: new Set(), // the sights discovered so far
+    arrows: [], // in flight or just landed, see arrows.js
     dialog: null, // the open talk, see folk.js
     effects: createEffects(),
     routes: createRouteFinder(world),
@@ -61,6 +64,12 @@ function createGame(seed, { finale = false } = {}) {
   game.creatures.forEach((c, i) => (c.id = i)); // so that a save can say which are left
   updateRoute(game);
   return game;
+}
+
+/** Makes the hero of a voyage not yet begun someone else. */
+function takeUp(game, { role, sex }) {
+  const { health } = Isles.ROLES[role];
+  Object.assign(game.player, { role, sex, health, maxHealth: health });
 }
 
 function announce(game, text) {
@@ -83,7 +92,7 @@ function step(game, controls, dt = STEP) {
   stepWeather(game, dt);
   if (game.fishing) {
     stepFishing(game, controls, dt);
-    controls = { ...controls, interact: false, attack: false }; // both hands were on the rod
+    controls = { ...controls, interact: false, attack: false, aiming: false, loose: false }; // both hands were on the rod
   }
 
   if (player.aboard) sail(game, controls, dt);
@@ -91,7 +100,12 @@ function step(game, controls, dt = STEP) {
 
   if (controls.dodge) dodge(game, controls);
   else if (controls.parry && startGuard(player, controls.aim ?? player.facing)) game.sounds.push('guard');
-  if (controls.attack && startSwing(player, controls.aim ?? player.facing)) strike(game);
+  if (roleOf(player).bow) {
+    if (controls.loose) shoot(game, controls.aim ?? player.facing, player.draw);
+    else if (controls.attack) shoot(game, controls.aim ?? player.facing);
+    if (controls.loose) player.draw = 0;
+  } else if (controls.attack && startSwing(player, controls.aim ?? player.facing)) strike(game);
+  stepArrows(game, dt);
   if (controls.eat && eatBread(player)) {
     say(effects, '+35 health', player.x, player.y, 66, '#b6f59a');
     game.sounds.push('pickup');
@@ -219,45 +233,54 @@ function parryFlash(game, c) {
   game.sounds.push('parry');
 }
 
+/** A stroke of the blade meets every foe within its arc. */
 function strike(game) {
-  const { player, effects, random } = game;
+  const { player } = game;
   game.sounds.push('swing');
   player.keen = false; // the arc burns gold when it meets a dazed foe
   const might = player.bag.blade > 0 ? 2 : 1;
-  for (const h of game.light.hunters) {
-    if (h.place !== 'land' || h.seen < 0.4 || !swingHits(player, h.x, h.y, 12)) continue;
-    say(effects, String(might), h.x, h.y, 40, '#ffffff', 28);
-    game.sounds.push('hit');
-    Object.assign(h, { state: 'reel', clock: 0.6, away: Math.atan2(h.y - player.y, h.x - player.x) });
-    hurtHunter(game, h, might);
-  }
-  if (game.herald && swingHits(player, game.herald.x, game.herald.y, HERALD.radius)) {
+  for (const foe of foesOf(game)) if (swingHits(player, foe.x, foe.y, girthOf(foe))) hitFoe(game, foe, might);
+}
+
+/** How wide a foe is to a blade or an arrow. */
+const girthOf = (foe) => (foe === undefined ? 0 : foe.kind ? KINDS[foe.kind].radius ?? 0 : foe.place ? 12 : HERALD.radius);
+
+/** One blow of a blade or an arrow lands on a foe: a beast, a hunter in the dark, or the Herald. */
+function hitFoe(game, foe, might) {
+  const { player, effects, random } = game;
+  if (foe === game.herald) {
     effects.freeze = Math.max(effects.freeze, 0.055);
     strikeHerald(game, might);
+    return;
   }
-  game.creatures = game.creatures.filter((c) => {
-    if (!swingHits(player, c.x, c.y, KINDS[c.kind].radius)) return true;
-    const power = (player.bag.blade > 0 ? 2 : 1) + (c.open ? RIPOSTE : 0);
-    const high = KINDS[c.kind].boss ? 46 : 40;
-    burst(effects, 'spark', c.x, c.y, 20, c.open ? 14 : 9, c.open ? 170 : 120, random);
-    say(effects, c.open ? `${power} CRITICAL!` : String(power), c.x + (random() - 0.5) * 40, c.y, high + (c.open ? 22 : 0), c.open ? '#ffb02e' : '#ffffff', c.open ? 34 : 28);
-    effects.freeze = Math.max(effects.freeze, c.open ? 0.1 : 0.055);
-    game.sounds.push(c.open ? 'critical' : 'hit');
-    if (c.open) player.keen = true;
-    c.open = false;
-    if (!strikeCreature(c, player.x, player.y, power)) return true;
-    for (let i = 0; i < KINDS[c.kind].coins; i++) {
-      game.loot.pickups.push({ kind: 'coins', x: c.x + (random() - 0.5) * 50, y: c.y + (random() - 0.5) * 36, amount: 1 });
-    }
-    // Guards always carry bread; the others now and then.
-    if (c.guards || random() < 0.3) game.loot.pickups.push({ kind: 'bread', x: c.x + 24, y: c.y + 14, amount: 1 });
-    if (c.kind === 'slime') game.tasks.slimesBeaten += 1;
-    game.stats.foes += 1;
-    if (KINDS[c.kind].boss) announce(game, `The ${KINDS[c.kind].name} is beaten! Dune Light is free`);
-    else if (c.guards) announce(game, game.creatures.some((o) => o !== c && o.health > 0 && o.guards === c.guards) ? 'One guard down' : 'The guards are beaten: open the chest');
-    burst(effects, 'smoke', c.x, c.y, 16, 8, 50, random, { size: 12 });
-    return false;
-  });
+  if (foe.place) {
+    say(effects, String(might), foe.x, foe.y, 40, '#ffffff', 28);
+    game.sounds.push('hit');
+    Object.assign(foe, { state: 'reel', clock: 0.6, away: Math.atan2(foe.y - player.y, foe.x - player.x) });
+    hurtHunter(game, foe, might);
+    return;
+  }
+  const c = foe;
+  const power = might + (c.open ? RIPOSTE : 0);
+  const high = KINDS[c.kind].boss ? 46 : 40;
+  burst(effects, 'spark', c.x, c.y, 20, c.open ? 14 : 9, c.open ? 170 : 120, random);
+  say(effects, c.open ? `${power} CRITICAL!` : String(power), c.x + (random() - 0.5) * 40, c.y, high + (c.open ? 22 : 0), c.open ? '#ffb02e' : '#ffffff', c.open ? 34 : 28);
+  effects.freeze = Math.max(effects.freeze, c.open ? 0.1 : 0.055);
+  game.sounds.push(c.open ? 'critical' : 'hit');
+  if (c.open) player.keen = true;
+  c.open = false;
+  if (!strikeCreature(c, player.x, player.y, power)) return;
+  game.creatures = game.creatures.filter((o) => o !== c);
+  for (let i = 0; i < KINDS[c.kind].coins; i++) {
+    game.loot.pickups.push({ kind: 'coins', x: c.x + (random() - 0.5) * 50, y: c.y + (random() - 0.5) * 36, amount: 1 });
+  }
+  // Guards always carry bread; the others now and then.
+  if (c.guards || random() < 0.3) game.loot.pickups.push({ kind: 'bread', x: c.x + 24, y: c.y + 14, amount: 1 });
+  if (c.kind === 'slime') game.tasks.slimesBeaten += 1;
+  game.stats.foes += 1;
+  if (KINDS[c.kind].boss) announce(game, `The ${KINDS[c.kind].name} is beaten! Dune Light is free`);
+  else if (c.guards) announce(game, game.creatures.some((o) => o.guards === c.guards) ? 'One guard down' : 'The guards are beaten: open the chest');
+  burst(effects, 'smoke', c.x, c.y, 16, 8, 50, random, { size: 12 });
 }
 
 function hurt(game, amount) {
@@ -273,7 +296,7 @@ function hurt(game, amount) {
   player.x = dock.shore.x;
   player.y = dock.shore.y;
   player.health = 60;
-  player.roll = player.guard = 0;
+  player.roll = player.guard = player.draw = 0;
   game.light.charge = Math.max(game.light.charge, 60);
   game.light.hunters = [];
   player.bag.coins -= Math.floor(player.bag.coins / 3);
@@ -358,8 +381,8 @@ function ambience(game, dt) {
   }
 }
 
-/** Everything the sword can reach for: beasts, the hunters in the dark, and the Herald. */
-const foesOf = (game) => [...game.creatures, ...game.light.hunters.filter((h) => h.place === 'land' && h.seen > 0.4), ...(game.herald ? [game.herald] : [])];
+/** Everything a blade or an arrow can reach for: beasts, the hunters in the dark, and the Herald. */
+const foesOf = (game) => [...game.light.hunters.filter((h) => h.place === 'land' && h.seen >= 0.4), ...(game.herald ? [game.herald] : []), ...game.creatures];
 
-Object.assign(Isles, { foesOf, parryFlash, wound: hurt, STEP, NO_CONTROLS, LAMP_HEIGHT, FIRST_NIGHT_COINS, createGame, announce, updateRoute, step });
+Object.assign(Isles, { foesOf, girthOf, hitFoe, parryFlash, wound: hurt, STEP, NO_CONTROLS, LAMP_HEIGHT, FIRST_NIGHT_COINS, createGame, takeUp, announce, updateRoute, step });
 })();

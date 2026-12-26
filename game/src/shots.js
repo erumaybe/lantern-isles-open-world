@@ -1,4 +1,4 @@
-// Scenes for screenshots (?shot=dodge, parry, king, beacon, walk, sail, ember, temple, guard, keeper, night, dawn, lantern, shades, herald, storm, fishing, won or wonlate): each sets a moment of a voyage, then plays it on
+// Scenes for screenshots (?shot=aiming, dodge, parry, king, beacon, walk, sail, ember, temple, guard, keeper, night, dawn, lantern, shades, herald, storm, fishing, won or wonlate): each sets a moment of a voyage, then plays it on
 // with the game's own step and controls, so what is photographed is the running game. Each returns where the
 // camera looks: yaw along the map (0 is east, a quarter turn is south), pitch down, zoom out.
 (() => {
@@ -33,6 +33,26 @@ function voyaged(game) {
 const only = (game, keep) => (game.creatures = game.creatures.filter(keep));
 
 const SCENES = {
+  /** The Archer at dusk, bow fully drawn on the King Crab, which an arrow has already stung. */
+  aiming(game) {
+    Isles.takeUp(game, { role: 'archer', sex: 'f' });
+    light(game, ['harbor', 'moss', 'shell']);
+    Object.assign(game.player.bag, { oil: 1, bread: 3, coins: 52, lamp: 1, shards: 1 });
+    game.stars = 1;
+    game.tasks.key = 'done';
+    game.quests.clock = 506;
+    game.quests.chosen = 'dune';
+    game.taught = game.light.warned = true;
+    only(game, (c) => c.guards === 'dune');
+    const [king] = game.creatures;
+    const { player } = game;
+    Object.assign(player, { x: king.x - 215, y: king.y + 150, health: 82 });
+    king.health = 13;
+    const aim = towards(player, king);
+    play(game, 1.05, { aiming: true, aim });
+    announce(game, '');
+    return { yaw: aim - 0.03, pitch: 0.2, zoom: 1, sight: { angle: aim, foe: king } };
+  },
   /** On the harbour road: a slime leaps, and the hero rolls through it. */
   dodge(game) {
     light(game, []);

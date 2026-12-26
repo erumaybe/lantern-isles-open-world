@@ -1,18 +1,18 @@
 [
   {
-    "name": "2-dawn-over-fernhollow.jpg",
+    "name": "1-dawn-over-fernhollow.jpg",
     "query": "?shot=finale&seed=1&quality=ultra"
   },
   {
-    "name": "1-dawnkeeper.jpg",
-    "query": "?shot=ceremony&seed=1&quality=ultra"
+    "name": "2-archer-takes-aim.jpg",
+    "query": "?shot=aiming&seed=1&quality=ultra"
   },
   {
-    "name": "3-smugglers-cave.jpg",
-    "query": "?shot=cave&seed=1&quality=ultra"
+    "name": "3-choose-your-hero.jpg",
+    "query": "?shot=title&hero=assassin-f&seed=1&quality=ultra"
   },
   {
-    "name": "4-old-fens-quest.jpg",
-    "query": "?shot=chain&seed=1&quality=ultra"
+    "name": "4-night-sail.jpg",
+    "query": "?shot=lantern&seed=1&quality=ultra"
   }
 ]

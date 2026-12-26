@@ -173,9 +173,26 @@ function smoothCurve(points) {
   return out;
 }
 
+/** A curve in pieces of a dozen points, each with the box round it, worked out once: most of a road is far from any place one asks about. */
+const pieces = new WeakMap();
+function piecesOf(points) {
+  if (!pieces.has(points)) {
+    const list = [];
+    for (let i = 0; i < points.length; i += 12) {
+      const part = points.slice(i, i + 12);
+      const [xs, ys] = [part.map((p) => p[0]), part.map((p) => p[1])];
+      list.push({ part, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) });
+    }
+    pieces.set(points, list);
+  }
+  return pieces.get(points);
+}
 function nearPolyline(points, x, y, radius) {
   const r2 = radius * radius;
-  for (const [px, py] of points) if ((px - x) ** 2 + (py - y) ** 2 < r2) return true;
+  for (const { part, left, right, top, bottom } of piecesOf(points)) {
+    if (x < left - radius || x > right + radius || y < top - radius || y > bottom + radius) continue;
+    for (const [px, py] of part) if ((px - x) ** 2 + (py - y) ** 2 < r2) return true;
+  }
   return false;
 }
 

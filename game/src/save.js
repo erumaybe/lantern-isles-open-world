@@ -13,6 +13,7 @@ function packGame(game) {
     v: VERSION, seed: game.seed, time: round(game.time),
     clock: round(quests.clock), chosen: quests.chosen, lit: Object.fromEntries(quests.beacons.filter((b) => b.lit).map((b) => [b.id, round(b.litAt)])),
     wonAt: quests.wonAt === null ? null : round(quests.wonAt), firstNight: quests.firstNight, crowned: game.crowned, heraldBeaten: game.heraldBeaten,
+    hero: { role: player.role, sex: player.sex },
     player: { x: round(player.x), y: round(player.y), facing: round(player.facing), health: round(player.health), aboard: player.aboard },
     bag: { ...player.bag }, catchWorth: game.catchWorth, charge: round(game.light.charge),
     boat: { x: round(boat.x), y: round(boat.y), heading: round(boat.heading) },
@@ -35,11 +36,18 @@ const list = (v) => {
   return v;
 };
 
+/** Who the voyage is sailed by. Saves from before there was a choice hold no hero: theirs was the Voyager. */
+function heroOf(data) {
+  if (data.hero === undefined) return Isles.DEFAULT_HERO;
+  if (!Isles.isHero(data.hero)) throw new Error('not a hero of the isles');
+  return { role: data.hero.role, sex: data.hero.sex };
+}
+
 /** The game a save holds, or null when it is not one. */
 function unpackGame(data) {
   try {
     if (data?.v !== VERSION) return null;
-    const game = Isles.createGame(count(data.seed), { finale: true });
+    const game = Isles.createGame(count(data.seed), { finale: true, hero: heroOf(data) });
     const { player, boat, quests, tasks, trials, loot, world } = game;
     game.time = number(data.time, 0);
     quests.clock = number(data.clock, 0);
@@ -61,7 +69,7 @@ function unpackGame(data) {
     game.catchWorth = count(data.catchWorth);
     game.light.charge = number(data.charge, 0, 100);
     game.stars = player.bag.shards;
-    player.maxHealth = Isles.vigour(player.bag);
+    player.maxHealth = Isles.vigour(player.bag, Isles.roleOf(player).health);
     player.health = Math.max(1, Math.min(player.maxHealth, number(data.player.health)));
     player.facing = number(data.player.facing);
 
@@ -109,8 +117,8 @@ function unpackGame(data) {
 /** A save in a few words, for the title. */
 function describeSave(data) {
   const lit = Object.keys(data.lit).length;
-  return `Day ${Isles.timeOfDay(data.clock).day}  ·  ${lit}/7 beacons  ·  ${data.bag.coins} coins${lit === 7 ? '  ·  Dawnkeeper' : ''}`;
+  return `${Isles.ROLES[heroOf(data).role].name}  ·  Day ${Isles.timeOfDay(data.clock).day}  ·  ${lit}/7 beacons  ·  ${data.bag.coins} coins${lit === 7 ? '  ·  Dawnkeeper' : ''}`;
 }
 
-Object.assign(Isles, { SAVE_VERSION: VERSION, packGame, unpackGame, describeSave });
+Object.assign(Isles, { SAVE_VERSION: VERSION, heroOf, packGame, unpackGame, describeSave });
 })();

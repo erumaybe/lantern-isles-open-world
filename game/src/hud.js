@@ -1,15 +1,16 @@
-// The screen's fixed furniture during play: the task, the time of day, health, the bag, key hints, the
+// The screen's fixed furniture during play: the task, the clock, health, the bag, key hints, the
 // latest message, and an arrow to a target that is out of view.
 (() => {
 const Isles = (globalThis.Isles ??= {});
-const { litCount, MAX_STAMINA, questLines, ROLL, timeOfDay } = Isles;
+const { comingUp, CYCLE, hourOfDay, litCount, MAX_STAMINA, PHASES, questLines, roleOf, timeOfDay } = Isles;
 const { FONT, GOLD, heart, INK, keyCap, lantern, panel, pill, write } = Isles;
 
 const TAU = Math.PI * 2;
 
 function drawHud(ctx, game, view, project, yaw) {
-  drawTask(ctx, game);
   drawDark(ctx, game, view);
+  if (view.sight) drawSight(ctx, game, view);
+  drawTask(ctx, game);
   drawTimeOfDay(ctx, game, view);
   drawLantern(ctx, game, view);
   if (game.herald) drawHerald(ctx, game, view);
@@ -19,10 +20,11 @@ function drawHud(ctx, game, view, project, yaw) {
   drawKeys(ctx, game, view);
   drawToast(ctx, game, view);
   drawDialog(ctx, game, view);
-  if (game.route) drawPointer(ctx, game, view, project, yaw);
+  if (game.route && !game.player.aiming) drawPointer(ctx, game, view, project, yaw);
 }
 
 /** How tall the task panel is: it grows by a line for each side quest under way. */
+const TASK_W = 270;
 const MOST_LINES = 5; // more would run into the talk box; the map marks them all
 /** The side quests the panel has room for, those with a reward waiting first, and a word on the rest. */
 function shownQuests(game) {
@@ -33,37 +35,39 @@ function shownQuests(game) {
 }
 function taskHeight(game) {
   const quests = shownQuests(game).length;
-  return 170 + (quests > 0 ? 12 + quests * 23 : 0);
+  return 140 + (quests > 0 ? 12 + quests * 20 : 0);
 }
 
 function drawTask(ctx, game) {
   const { quests, target, route, player } = game;
   const lit = litCount(quests);
-  panel(ctx, 16, 16, 306, taskHeight(game));
-  write(ctx, 'LIGHT THE 7 BEACONS', 32, 44, 18, { color: GOLD, weight: 800 });
-  write(ctx, `${lit}/7`, 306, 44, 18, { align: 'right', weight: 800 });
-  quests.beacons.forEach((b, i) => lantern(ctx, 46 + i * 40.5, 72, 29, b.lit));
+  const right = 16 + TASK_W - 14;
+  panel(ctx, 16, 14, TASK_W, taskHeight(game));
+  write(ctx, 'LIGHT THE 7 BEACONS', 30, 37, 15.5, { color: GOLD, weight: 800 });
+  write(ctx, `${lit}/7`, right, 37, 15.5, { align: 'right', weight: 800 });
+  quests.beacons.forEach((b, i) => lantern(ctx, 41 + i * 36.5, 60, 23, b.lit));
+  const wide = TASK_W - 28;
   if (target) {
-    write(ctx, `Next: ${target.name}`, 32, 117, 17);
-    if (route) write(ctx, `${Math.max(10, Math.round(route.length / 100) * 10)} m`, 306, 117, 16, { align: 'right', color: GOLD });
+    writeIn(ctx, `Next: ${target.name}`, 30, 95, 15, wide - 62);
+    if (route) write(ctx, `${Math.max(10, Math.round(route.length / 100) * 10)} m`, right, 95, 14.5, { align: 'right', color: GOLD });
     // What the beacon still wants, and how to go about it.
-    tick(ctx, 40, 137, target.ready);
-    writeIn(ctx, target.need, 56, 142, 15.5, 250, { color: target.ready ? '#b6f59a' : '#ffb98a', weight: 800 });
+    tick(ctx, 37, 112, target.ready);
+    writeIn(ctx, target.need, 51, 117, 14, wide - 21, { color: target.ready ? '#b6f59a' : '#ffb98a', weight: 800 });
     const way = player.aboard ? 'Sail the golden trail' : route?.legs.length > 1 ? 'Walk to your boat' : target.hint;
-    writeIn(ctx, way, 32, 167, 14.5, 274, { color: '#cfc8e6' });
-  } else write(ctx, 'All lit! Explore as you like.', 32, 118, 15);
+    writeIn(ctx, way, 30, 139, 13.5, wide, { color: '#cfc8e6' });
+  } else write(ctx, 'All lit! Explore as you like.', 30, 97, 14);
   const lines = shownQuests(game);
   if (lines.length === 0) return;
   ctx.fillStyle = 'rgba(255, 220, 140, 0.3)';
-  ctx.fillRect(32, 179, 274, 1.5);
+  ctx.fillRect(30, 149, wide, 1.5);
   lines.forEach(({ text, done }, i) => {
-    tick(ctx, 40, 196 + i * 23, done);
-    writeIn(ctx, text, 56, 201 + i * 23, 14.5, 250, { color: done ? '#b6f59a' : '#f1ecff' });
+    tick(ctx, 37, 164 + i * 20, done);
+    writeIn(ctx, text, 51, 169 + i * 20, 13.5, wide - 21, { color: done ? '#b6f59a' : '#f1ecff' });
   });
 }
 
 /** Writes a line no wider than `most`, in smaller letters when it must. */
-function writeIn(ctx, text, x, y, size, most, options) {
+function writeIn(ctx, text, x, y, size, most, options = {}) {
   ctx.font = `${options.weight ?? 700} ${size}px ${FONT}`;
   write(ctx, text, x, y, Math.min(size, (size * most) / ctx.measureText(text).width), options);
 }
@@ -71,7 +75,7 @@ function writeIn(ctx, text, x, y, size, most, options) {
 /** A small box, ticked when the thing is had. */
 function tick(ctx, x, y, done) {
   ctx.beginPath();
-  ctx.roundRect(x - 7, y - 7, 14, 14, 4);
+  ctx.roundRect(x - 6.5, y - 6.5, 13, 13, 4);
   ctx.fillStyle = done ? '#5fce6b' : 'rgba(255, 255, 255, 0.08)';
   ctx.fill();
   ctx.strokeStyle = done ? '#d8ffd0' : '#ffb98a';
@@ -86,8 +90,8 @@ function tick(ctx, x, y, done) {
 }
 
 // ---- the talk box, at the left so that both speakers stay in view
-const TALK_W = 404;
-const TALK_FONT = 16;
+const TALK_W = 380;
+const TALK_FONT = 15.5;
 
 /** Breaks a text into lines `most` characters long. */
 function wrap(text, most) {
@@ -104,10 +108,10 @@ function dialogBox(game, view) {
   const { dialog } = game;
   if (!dialog) return null;
   const lines = wrap(dialog.text, 40);
-  const h = 50 + lines.length * 22 + dialog.options.length * 34 + 34;
-  const [x, y] = [16, view.h - 102 - h];
-  const from = y + 52 + lines.length * 22;
-  return { x, y, w: TALK_W, h, lines, options: dialog.options.map((o, i) => ({ x: x + 12, y: from + i * 34, w: TALK_W - 24, h: 30 })) };
+  const h = 46 + lines.length * 20 + dialog.options.length * 32 + 30;
+  const [x, y] = [16, view.h - 84 - h];
+  const from = y + 46 + lines.length * 20;
+  return { x, y, w: TALK_W, h, lines, options: dialog.options.map((o, i) => ({ x: x + 12, y: from + i * 32, w: TALK_W - 24, h: 28 })) };
 }
 
 function drawDialog(ctx, game, view) {
@@ -115,21 +119,22 @@ function drawDialog(ctx, game, view) {
   if (!box) return;
   const { x, y, w, h, lines, options } = box;
   panel(ctx, x, y, w, h, { fill: 'rgba(28, 22, 46, 0.94)', edge: GOLD });
-  write(ctx, game.dialog.who, x + 18, y + 30, 19, { color: GOLD, weight: 800 });
-  lines.forEach((line, i) => writeIn(ctx, line, x + 18, y + 58 + i * 22, TALK_FONT, w - 34, { color: '#ffffff' }));
+  write(ctx, game.dialog.who, x + 18, y + 27, 17.5, { color: GOLD, weight: 800 });
+  lines.forEach((line, i) => writeIn(ctx, line, x + 18, y + 51 + i * 20, TALK_FONT, w - 34, { color: '#ffffff' }));
   options.forEach((o, i) => {
     ctx.beginPath();
     ctx.roundRect(o.x, o.y, o.w, o.h, 9);
     ctx.fillStyle = i === 0 ? 'rgba(255, 207, 74, 0.28)' : 'rgba(255, 255, 255, 0.08)';
     ctx.fill();
-    keyCap(ctx, o.x + 5, o.y + 4, i === 0 ? 'E' : String(i + 1), 22, 28, true);
-    writeIn(ctx, game.dialog.options[i].label, o.x + 42, o.y + 21, 15.5, o.w - 52, { color: i === 0 ? '#ffe9a8' : '#f1ecff' });
+    keyCap(ctx, o.x + 5, o.y + 3, i === 0 ? 'E' : String(i + 1), 22, 28, true);
+    writeIn(ctx, game.dialog.options[i].label, o.x + 42, o.y + 19.5, 14.5, o.w - 52, { color: i === 0 ? '#ffe9a8' : '#f1ecff' });
   });
-  write(ctx, 'Press the key or click · walk away to leave', x + 18, y + h - 12, 13, { color: '#cfc8e6' });
+  write(ctx, 'Press the key or click · walk away to leave', x + 18, y + h - 11, 12.5, { color: '#cfc8e6' });
 }
 
-/** Where the middle column of panels lies: between the task and the map. */
-const middleOf = (view, w) => 338 + Math.max(0, (view.w - 338 - 310 - w) / 2);
+/** Where the middle column of panels lies. */
+const middleOf = (view, w) => (view.w - w) / 2;
+const CLOCK = { w: 278, h: 62 };
 
 const LIGHT_STATES = {
   day: ['Daylight', '#ffe9a8', '#ffd75e'], safe: ['Safe in the beacon light', '#b6f59a', '#8fe07a'],
@@ -138,31 +143,31 @@ const LIGHT_STATES = {
 /** The Great Lantern: how full it is, how far it reaches, and whether the dark is near. */
 function drawLantern(ctx, game, view) {
   const { light, player, time } = game;
-  const w = 250;
-  const [x, y] = [middleOf(view, w), 64];
+  const { w } = CLOCK;
+  const [x, y] = [middleOf(view, w), 14 + CLOCK.h + 5];
   const [text, ink, fill] = light.state === 'safe' && Math.hypot(player.x - Isles.VILLAGE.x, player.y - Isles.VILLAGE.y) < Isles.VILLAGE.r ? ['Safe in the lamplight', '#b6f59a', '#8fe07a'] : LIGHT_STATES[light.state];
   const alarm = light.state === 'low' && Math.sin(time * 9) > 0;
-  panel(ctx, x, y, w, 54, { edge: alarm ? '#ff6a5a' : light.state === 'lantern' ? '#ffb52e' : undefined });
-  lantern(ctx, x + 25, y + 29, 30 * (0.8 + 0.2 * (light.charge / 100)), light.charge > 4);
-  writeIn(ctx, text, x + 48, y + 21, 14.5, w - 62, { color: ink, weight: 800 });
-  const bar = w - 116;
+  panel(ctx, x, y, w, 44, { edge: alarm ? '#ff6a5a' : light.state === 'lantern' ? '#ffb52e' : undefined });
+  lantern(ctx, x + 23, y + 24, 25 * (0.8 + 0.2 * (light.charge / 100)), light.charge > 4);
+  writeIn(ctx, text, x + 44, y + 18, 13.5, w - 56, { color: ink, weight: 800 });
+  const bar = w - 104;
   ctx.beginPath();
-  ctx.roundRect(x + 48, y + 30, bar, 13, 6.5);
+  ctx.roundRect(x + 44, y + 25, bar, 11, 5.5);
   ctx.fillStyle = '#3b3558';
   ctx.fill();
   if (light.charge > 3) {
     ctx.beginPath();
-    ctx.roundRect(x + 48, y + 30, Math.max(13, (bar * light.charge) / 100), 13, 6.5);
+    ctx.roundRect(x + 44, y + 25, Math.max(11, (bar * light.charge) / 100), 11, 5.5);
     ctx.fillStyle = fill;
     ctx.fill();
   }
   const cost = player.bag.lens > 0 ? Isles.FLARE.lensCost : Isles.FLARE.cost;
   ctx.fillStyle = 'rgba(28, 22, 46, 0.75)';
-  for (let at = cost; at < 100; at += cost) ctx.fillRect(x + 48 + (bar * at) / 100 - 1, y + 30, 2, 13);
-  write(ctx, `${Math.round(light.radius / 10)} m`, x + w - 12, y + 41, 14, { align: 'right', weight: 800, color: '#ffe9a8' });
+  for (let at = cost; at < 100; at += cost) ctx.fillRect(x + 44 + (bar * at) / 100 - 1, y + 25, 2, 11);
+  write(ctx, `${Math.round(light.radius / 10)} m`, x + w - 12, y + 35, 13.5, { align: 'right', weight: 800, color: '#ffe9a8' });
   if (light.dark > 0.5 && !game.fishing) {
-    keyCap(ctx, x + w + 8, y + 15, 'R', 24, 28, light.charge >= cost || player.bag.oil > 0);
-    write(ctx, light.charge >= cost ? 'Flare' : player.bag.oil > 0 ? 'Burn oil' : 'Too low', x + w + 42, y + 33, 14.5, { color: light.charge >= cost ? '#ffe9a8' : '#ff9a8a', weight: 800 });
+    keyCap(ctx, x + w + 8, y + 10, 'R', 24, 28, light.charge >= cost || player.bag.oil > 0);
+    write(ctx, light.charge >= cost ? 'Flare' : player.bag.oil > 0 ? 'Burn oil' : 'Too low', x + w + 42, y + 28, 14.5, { color: light.charge >= cost ? '#ffe9a8' : '#ff9a8a', weight: 800 });
   }
 }
 
@@ -189,7 +194,7 @@ function drawHerald(ctx, game, view) {
   const h = game.herald;
   const { HERALD } = Isles;
   const w = Math.min(460, view.w - 700);
-  const [x, y] = [middleOf(view, w), 126];
+  const [x, y] = [middleOf(view, w), 136];
   panel(ctx, x - 12, y, w + 24, 70, { fill: 'rgba(16, 20, 42, 0.92)', edge: h.shroud ? '#a98cff' : '#8fd0ff' });
   write(ctx, 'THE STORM HERALD', x, y + 22, 17, { color: '#cfe6ff', weight: 900 });
   write(ctx, `Phase ${h.phase} of 3`, x + w, y + 22, 14, { align: 'right', color: '#9fb6da', weight: 800 });
@@ -214,7 +219,7 @@ function drawHerald(ctx, game, view) {
 function drawFishing(ctx, game, view) {
   const f = game.fishing;
   const w = 430;
-  const [x, y] = [view.w - w - 16, 258]; // under the map, clear of the hero and the float
+  const [x, y] = [view.w - w - 16, 14 + Isles.MINI.h + 12]; // under the map, clear of the hero and the float
   const fish = Isles.FISH[f.fish];
   panel(ctx, x, y, w, 138, { fill: 'rgba(20, 38, 62, 0.94)', edge: f.state === 'bite' ? GOLD : '#8fd6e6' });
   write(ctx, f.spot.name, x + 18, y + 27, 17, { color: '#bfeef6', weight: 800 });
@@ -274,16 +279,37 @@ function drawFish(ctx, x, y, s, { color, fin }) {
   ctx.fill();
 }
 
-/** The time of day: a sun or moon, what the hour is called, and which day it is. */
+const STRIP = { Day: '#ffd75e', Dusk: '#ff9b57', Night: '#6f7fd6', Dawn: '#ffb9a0' };
+/** The clock: the hour, what it is called, the day, how long until night or dawn, and where in the whole round of the day one stands. */
 function drawTimeOfDay(ctx, game, view) {
-  const { phase, day } = timeOfDay(game.quests.clock);
+  const { clock } = game.quests;
+  const { phase, day, second } = timeOfDay(clock);
   const sky = { clear: '', rain: 'Rain', fog: 'Fog', storm: 'Storm' }[game.weather.kind];
-  const w = 250;
-  const x = middleOf(view, w);
-  panel(ctx, x, 16, w, 42);
-  skyIcon(ctx, x + 25, 37, phase);
-  write(ctx, sky ? `${phase} · ${sky}` : phase, x + 48, 43, 17, { weight: 800, color: sky === 'Storm' ? '#a9d4ff' : '#ffffff' });
-  write(ctx, `Day ${day}`, x + w - 14, 43, 15, { align: 'right', color: '#cfc8e6' });
+  const { w, h } = CLOCK;
+  const [x, y] = [middleOf(view, w), 14];
+  panel(ctx, x, y, w, h);
+  skyIcon(ctx, x + 23, y + 27, phase);
+  write(ctx, hourOfDay(clock).text, x + 44, y + 27, 21, { weight: 900 });
+  write(ctx, `Day ${day}`, x + w - 14, y + 25, 14, { align: 'right', color: '#cfc8e6' });
+  const next = comingUp(clock);
+  const soon = next.name === 'Night' && next.left < 60;
+  write(ctx, next.text, x + 44, y + 45, 13.5, { color: soon ? '#ffb98a' : '#ffe9a8', weight: 800 });
+  write(ctx, sky ? `${phase} · ${sky}` : phase, x + w - 14, y + 45, 13.5, { align: 'right', color: sky === 'Storm' ? '#a9d4ff' : '#ffffff', weight: 800 });
+  // The round of the day, from morning to morning, each part in its own colour.
+  const [from, wide] = [x + 14, w - 28];
+  for (const { name, from: at, lasts } of PHASES) {
+    ctx.globalAlpha = name === phase ? 1 : 0.45;
+    ctx.fillStyle = STRIP[name];
+    ctx.fillRect(from + (wide * at) / CYCLE, y + 52, (wide * lasts) / CYCLE - 1.5, 4);
+  }
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.roundRect(from + (wide * second) / CYCLE - 2.5, y + 49, 5, 10, 2.5);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 }
 
 /** A whole sun by day, half a sun on the sea at dusk and dawn, and a crescent moon by night. */
@@ -322,51 +348,52 @@ function skyIcon(ctx, x, y, phase) {
 
 function drawHealth(ctx, game, view) {
   const { health, maxHealth, hurtFor } = game.player;
-  const y = view.h - 66;
-  panel(ctx, 16, y - 22, 250, 72, { edge: hurtFor > 0.5 ? '#ff6a5a' : undefined });
-  heart(ctx, 43, y + 27, 17, '#ff5563');
+  const y = view.h - 55;
+  panel(ctx, 16, y - 17, 214, 58, { edge: hurtFor > 0.5 ? '#ff6a5a' : undefined });
+  heart(ctx, 37, y + 24, 14, '#ff5563');
   ctx.beginPath();
-  ctx.roundRect(66, y + 15, 184, 20, 10);
+  ctx.roundRect(56, y + 13, 162, 18, 9);
   ctx.fillStyle = '#4a2438';
   ctx.fill();
   if (health > 0) {
     ctx.beginPath();
-    ctx.roundRect(66, y + 15, Math.max(20, (184 * health) / maxHealth), 20, 10);
+    ctx.roundRect(56, y + 13, Math.max(18, (162 * health) / maxHealth), 18, 9);
     ctx.fillStyle = health < 35 ? '#ff5563' : '#5fce6b';
     ctx.fill();
   }
-  drawStamina(ctx, game.player, y - 12);
-  write(ctx, `${Math.ceil(health)} / ${maxHealth}`, 158, y + 30, 14, { align: 'center', weight: 800 });
+  drawStamina(ctx, game.player, y - 9);
+  write(ctx, `${Math.ceil(health)} / ${maxHealth}`, 137, y + 26.5, 13.5, { align: 'center', weight: 800 });
 }
 
 /** Breath for the dodge roll: a bolt and a bar, with a mark at what each roll takes. */
 function drawStamina(ctx, player, y) {
   const { stamina, spent } = player;
+  const { roll: ROLL } = roleOf(player);
   const share = stamina / MAX_STAMINA;
   const short = stamina < ROLL.cost;
   ctx.fillStyle = short ? '#ff8d5a' : '#ffd84f';
   ctx.beginPath();
-  for (const [dx, dy] of [[3, -2], [-6, 9], [-1, 9], [-4, 18], [6, 6], [1, 6]]) ctx.lineTo(43 + dx, y + dy);
+  for (const [dx, dy] of [[2.6, -1], [-5, 8], [-1, 8], [-3.4, 15], [5, 5.4], [1, 5.4]]) ctx.lineTo(37 + dx, y + dy);
   ctx.fill();
   ctx.beginPath();
-  ctx.roundRect(66, y + 1, 184, 14, 7);
+  ctx.roundRect(56, y + 1, 162, 13, 6.5);
   ctx.fillStyle = spent > 0 && Math.sin(spent * 40) > 0 ? '#c23a34' : '#3b3558';
   ctx.fill();
   if (share > 0.02) {
     ctx.beginPath();
-    ctx.roundRect(66, y + 1, Math.max(14, 184 * share), 14, 7);
+    ctx.roundRect(56, y + 1, Math.max(13, 162 * share), 13, 6.5);
     ctx.fillStyle = short ? '#ff8d5a' : '#ffc93c';
     ctx.fill();
   }
   ctx.fillStyle = 'rgba(28, 22, 46, 0.75)';
-  for (let at = ROLL.cost; at < MAX_STAMINA; at += ROLL.cost) ctx.fillRect(66 + (184 * at) / MAX_STAMINA - 1, y + 1, 2, 14);
+  for (let at = ROLL.cost; at < MAX_STAMINA; at += ROLL.cost) ctx.fillRect(56 + (162 * at) / MAX_STAMINA - 1, y + 1, 2, 13);
   ctx.font = `800 11px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
-  ctx.strokeText('Stamina', 158, y + 12);
-  write(ctx, 'Stamina', 158, y + 12, 11, { align: 'center', weight: 800, color: '#ffffff' });
+  ctx.strokeText('Stamina', 137, y + 11.5);
+  write(ctx, 'Stamina', 137, y + 11.5, 11, { align: 'center', weight: 800, color: '#ffffff' });
 }
 
 const SLOTS = [['oil', 'Oil'], ['bread', 'Bread'], ['coins', 'Coins'], ['wind', 'Wind'], ['heart', 'Ember']];
@@ -376,24 +403,28 @@ const EXTRAS = [['key', 'Key'], ['flint', 'Flint'], ['parcel', 'Parcel'], ['boot
 function drawBag(ctx, game, view) {
   const { bag } = game.player;
   const slots = [...SLOTS, ...EXTRAS.filter(([item]) => bag[item] > 0)];
-  const size = Math.min(62, (view.w - 570) / slots.length - 6); // between the health and the keys
-  const w = slots.length * (size + 6) + 10;
-  const x = (view.w - w) / 2;
-  const y = view.h - 88;
-  panel(ctx, x, y, w, 72);
+  const size = Math.min(52, (view.w - 490) / slots.length - 5); // between the health and the keys
+  const w = slots.length * (size + 5) + 11;
+  const x = 240 + (view.w - 240 - 240 - w) / 2;
+  const y = view.h - 72;
+  panel(ctx, x, y, w, 58);
   slots.forEach(([item, name], i) => {
-    const sx = x + 8 + i * (size + 6);
+    const sx = x + 8 + i * (size + 5);
     const has = bag[item] > 0;
     ctx.beginPath();
-    ctx.roundRect(sx, y + 6, size, 60, 9);
+    ctx.roundRect(sx, y + 5, size, 48, 8);
     ctx.fillStyle = has ? 'rgba(255, 233, 168, 0.17)' : 'rgba(255, 255, 255, 0.05)';
     ctx.fill();
     ctx.globalAlpha = has ? 1 : 0.35;
-    drawItem(ctx, item, sx + size / 2, y + 28);
-    write(ctx, name, sx + size / 2, y + 61, Math.min(12, size * 0.23), { align: 'center', color: '#e6dff7' });
+    ctx.save();
+    ctx.translate(sx + size / 2, y + 23);
+    ctx.scale(0.82, 0.82);
+    drawItem(ctx, item, 0, 0);
+    ctx.restore();
+    write(ctx, name, sx + size / 2, y + 49, Math.min(11.5, size * 0.235), { align: 'center', color: '#e6dff7' });
     ctx.globalAlpha = 1;
-    if (['oil', 'bread', 'coins', 'shells', 'fish', 'wood', 'glimmer', 'hull', 'lamp', 'shards'].includes(item)) write(ctx, String(bag[item]), sx + size - 5, y + 23, 16, { align: 'right', weight: 800 });
-    if (item === 'bread') keyCap(ctx, sx + 3, y + 9, 'Q', 17, 17, true);
+    if (['oil', 'bread', 'coins', 'shells', 'fish', 'wood', 'glimmer', 'hull', 'lamp', 'shards'].includes(item)) write(ctx, String(bag[item]), sx + size - 4, y + 19, 14.5, { align: 'right', weight: 800 });
+    if (item === 'bread') keyCap(ctx, sx + 2, y + 7, 'Q', 15, 15, true);
   });
 }
 
@@ -514,20 +545,21 @@ const HINTS_FOR = 120; // seconds the key list stays up by itself: by then the h
 /** The key list, or once it is no longer needed a small reminder of how to bring it back. */
 function drawKeys(ctx, game, view) {
   if (!(view.help ?? game.time < HINTS_FOR)) {
-    panel(ctx, view.w - 132, view.h - 52, 116, 36);
-    keyCap(ctx, view.w - 123, view.h - 45, 'H', 22, 26, true);
-    write(ctx, 'Controls', view.w - 90, view.h - 29, 14.5);
+    panel(ctx, view.w - 126, view.h - 46, 110, 32);
+    keyCap(ctx, view.w - 119, view.h - 40, 'H', 20, 24, true);
+    write(ctx, 'Controls', view.w - 88, view.h - 25, 14);
     return;
   }
-  const keys = game.player.aboard ? [['WASD', 'Steer'], ['Drag', 'Look'], ['R', 'Flare'], ['E', 'Go ashore'], ['H', 'Hide this']] : [['WASD', 'Walk'], ['Drag', 'Look'], ['Click', 'Attack'], ['Space', 'Dodge (i-frames)'], ['Right-click', 'Parry (time it!)'], ['R', 'Flare lantern'], ['E', 'Interact'], ['N / B', 'Sound / music'], ['H', 'Hide this list']];
-  const h = keys.length * 27 + 14;
-  const [cap, w] = game.player.aboard ? [54, 176] : [88, 254];
+  const fight = roleOf(game.player).bow ? [['Click', 'Shoot'], ['Hold click', 'Aim, then let go']] : [['Click', 'Attack']];
+  const keys = game.player.aboard ? [['WASD', 'Steer'], ['Mouse', 'Look'], ['R', 'Flare'], ['E', 'Go ashore'], ['H', 'Hide this']] : [['WASD', 'Walk'], ['Mouse', 'Look'], ...fight, ['Space', 'Dodge (i-frames)'], ['Right-click', 'Parry (time it!)'], ['R', 'Flare lantern'], ['E', 'Interact'], ['N / B', 'Sound / music'], ['Esc', 'Pause, free mouse'], ['H', 'Hide this list']];
+  const h = keys.length * 24 + 12;
+  const [cap, w] = game.player.aboard ? [54, 168] : [80, 240];
   const x = view.w - w - 16;
-  const y = view.h - h - 16;
+  const y = view.h - h - 14;
   panel(ctx, x, y, w, h);
   keys.forEach(([key, what], i) => {
-    keyCap(ctx, x + 9, y + 9 + i * 27, key, 22, cap, true);
-    write(ctx, what, x + cap + 18, y + 25 + i * 27, 14.5);
+    keyCap(ctx, x + 8, y + 8 + i * 24, key, 20, cap, true);
+    write(ctx, what, x + cap + 16, y + 22.5 + i * 24, 13.5);
   });
 }
 
@@ -535,7 +567,7 @@ function drawToast(ctx, game, view) {
   const { text, age } = game.toast;
   if (age > 4 || !text) return;
   ctx.globalAlpha = Math.min(1, (4 - age) * 2);
-  pill(ctx, view.w / 2, view.h - 116, text, { size: 19, fill: 'rgba(28, 22, 46, 0.92)', color: '#ffe9a8' });
+  pill(ctx, view.w / 2, view.h - 94, text, { size: 17.5, fill: 'rgba(28, 22, 46, 0.92)', color: '#ffe9a8' });
   ctx.globalAlpha = 1;
 }
 
@@ -566,5 +598,55 @@ function drawPointer(ctx, game, view, project, yaw) {
   ctx.restore();
 }
 
-Object.assign(Isles, { HINTS_FOR, drawHud, taskHeight, dialogBox });
+/** The archer's mark in the middle of the picture: a dot at rest; while aiming a ring that closes as the bow is drawn, red over a foe, gold at full draw. */
+function drawSight(ctx, game, view) {
+  const { player, dialog, fishing } = game;
+  if (player.aboard || dialog || fishing) return;
+  const [x, y] = [view.w / 2, view.h / 2];
+  const { foe } = view.sight;
+  const color = foe ? '#ff5a4a' : '#ffffff';
+  const ringed = (r, width, tint, from = 0, to = TAU) => {
+    for (const [wide, c] of [[width + 3, 'rgba(28, 22, 46, 0.7)'], [width, tint]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, from, to);
+      ctx.lineWidth = wide;
+      ctx.strokeStyle = c;
+      ctx.stroke();
+    }
+  };
+  ctx.beginPath();
+  ctx.arc(x, y, player.aiming ? 2.6 : 3, 0, TAU);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(28, 22, 46, 0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  if (!player.aiming) return;
+  const { draw } = player;
+  const full = draw >= 1;
+  // The edges darken, as when one narrows one's eyes.
+  const g = ctx.createRadialGradient(x, y, view.h * 0.34, x, y, view.w * 0.6);
+  g.addColorStop(0, 'rgba(18, 12, 34, 0)');
+  g.addColorStop(1, 'rgba(18, 12, 34, 0.62)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, view.w, view.h);
+  const r = 40 - 18 * draw;
+  ctx.lineCap = 'butt';
+  ringed(r, 2.4, color);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    for (const [wide, c] of [[5.4, 'rgba(28, 22, 46, 0.7)'], [2.4, color]]) {
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * (r + 3), y + Math.sin(a) * (r + 3));
+      ctx.lineTo(x + Math.cos(a) * (r + 13), y + Math.sin(a) * (r + 13));
+      ctx.lineWidth = wide;
+      ctx.strokeStyle = c;
+      ctx.stroke();
+    }
+  }
+  ringed(r - 6, 3.6, full ? GOLD : '#ffe9a8', -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.01, draw));
+  pill(ctx, x, y + 74, full ? 'FULL DRAW: let go!' : 'AIMING', { size: 14, fill: full ? GOLD : 'rgba(28, 22, 46, 0.86)', color: full ? INK : '#ffe9a8' });
+}
+
+Object.assign(Isles, { HINTS_FOR, TASK_W, CLOCK, drawHud, taskHeight, dialogBox });
 })();

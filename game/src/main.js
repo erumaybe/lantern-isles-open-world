@@ -2,21 +2,25 @@
 // canvas, the HUD on another above it. The game is on one of five screens: title, play, map, paused or over (the ending: ending.js).
 //
 // ?seed=N fixes the creatures; such a voyage always starts afresh and is never saved, unless &save=1 is there too. ?quality=auto|low|medium|high|ultra chooses the graphics for this visit, in place of the title's buttons.
-// ?shot=title|dodge|parry|king|beacon|walk|sail|ember|temple|guard|keeper|won|wonlate|night|dawn|lantern|herald|storm|fishing|shades|finale|ceremony|stats|credits|cave|shard|chain paints one staged moment and then sets
+// ?hero=voyager|assassin|archer with -m or -f after it chooses who sails, in place of the title's cards.
+// ?shot=title|aiming|dodge|parry|king|beacon|walk|sail|ember|temple|guard|keeper|won|wonlate|night|dawn|lantern|herald|storm|fishing|shades|finale|ceremony|stats|credits|cave|shard|chain paints one staged moment and then sets
 // window.__shotReady, for a screenshot.
 (() => {
 const Isles = (globalThis.Isles ??= {});
 const { announce, createGame, NO_CONTROLS, step, STEP, createGround, createInput, createMaps, createView, createSound, tempo } = Isles;
+const { bowPress, headingOf, DEFAULT_HERO, isHero, nextRole, roleOf, takeUp, heroBoxes } = Isles;
 const { drawHud, dialogBox, drawLabels, drawEnding, drawPaused, drawQuality, drawTitle, titleButtons, known, qualityBoxes, readQuality, saveQuality, stageShot } = Isles;
 
 const BEST_KEY = 'lantern-isles-fastest'; // seconds, the fewer the better
 const SAVE_KEY = 'lantern-isles-voyage';
 const KEPT_KEY = 'lantern-isles-voyage-before'; // the save before the last one, should that ever be unreadable
+const HERO_KEY = 'lantern-isles-hero'; // who was chosen last
 const SAVE_EVERY = 10; // seconds of play
 const FIRST_SAVE = 20; // a new voyage this young does not yet take the place of an older save
 const MAX_FRAME = 0.1; // a longer stall is dropped, not replayed
-const TITLE_VIEW = { yaw: 0.1, pitch: 0.27, zoom: 1.18, shift: 0.2 }; // the title's hero stands right of its words
-const HUD_H = 720; // the HUD is laid out on a screen this tall, whatever its size
+const TITLE_VIEW = { yaw: 0.1, pitch: 0.16, zoom: 0.72, shift: 0.17 }; // the title's hero stands right of its words
+const HUD_H = 720; // the title, the map and the ending are laid out on a screen this tall, whatever its size
+const PLAY_H = 840; // and what lies over the game on a taller one, which makes it smaller
 
 const params = new URLSearchParams(window.location.search);
 const seed = Number.parseInt(params.get('seed') ?? '', 10) || 1 + Math.floor(Math.random() * 1e9);
@@ -29,6 +33,7 @@ let ending = null; // the end of the voyage, while it is on the screen
 let savedAt = 0; // the voyage's clock when it was last saved
 let newBest = false;
 
+let chosen = readHero(); // who sails on the next new voyage
 let game = newGame();
 let view;
 try {
@@ -52,7 +57,30 @@ let quality = params.has('quality') ? known(params.get('quality')) : readQuality
 if (quality !== 'auto') view.setQuality(quality);
 
 function newGame() {
-  return createGame(seed, { finale: true });
+  return createGame(seed, { finale: true, hero: chosen });
+}
+function readHero() {
+  const [role, sex] = (params.get('hero') ?? '').split('-');
+  if (isHero({ role, sex: sex ?? 'm' })) return { role, sex: sex ?? 'm' };
+  try {
+    const last = keeps && JSON.parse(window.localStorage.getItem(HERO_KEY));
+    if (isHero(last)) return { role: last.role, sex: last.sex };
+  } catch {
+    // no storage, or nothing chosen yet
+  }
+  return DEFAULT_HERO;
+}
+/** Takes a hero from the title's cards: they stand there at once, and are remembered for the next visit. */
+function chooseHero(hero) {
+  chosen = { role: chosen.role, sex: chosen.sex, ...hero };
+  takeUp(game, chosen);
+  game.sounds.push('pickup');
+  if (!keeps) return;
+  try {
+    window.localStorage.setItem(HERO_KEY, JSON.stringify(chosen));
+  } catch {
+    // storage can be off
+  }
 }
 
 function readBest() {
@@ -125,14 +153,18 @@ function picked(presses, at) {
 }
 
 /** Changes screens for this frame's presses; returns the swing and presses left for play. */
-function handle({ presses, click, drag, wheel }) {
-  if (presses.size > 0 || click) sound.wake();
+function handle({ presses, strike, click, released, holding, turn, wheel }) {
+  if (presses.size > 0 || strike || click) sound.wake();
   if (presses.has('mute')) announce(game, sound.toggle() ? 'Sound on' : 'Sound off (N brings it back)');
   if (presses.has('music')) announce(game, sound.toggleMusic() ? 'Music on' : 'Music off (B brings it back)');
-  const at = click && toHud(click);
+  const at = click && !pointer.locked() ? toHud(click) : null; // a locked pointer is nowhere on the screen
   if (screen === 'title') {
     const wanted = at && qualityBoxes(hud).find((box) => inside(box, at));
+    const hero = at && heroBoxes(hud).find((box) => inside(box, at));
+    if (presses.has('left') || presses.has('right')) chooseHero({ role: nextRole(chosen.role, presses.has('left') ? -1 : 1) });
+    if (presses.has('other')) chooseHero({ sex: chosen.sex === 'm' ? 'f' : 'm' });
     if (wanted) chooseQuality(wanted.name);
+    else if (hero) chooseHero(hero.pick);
     else if (!kept) {
       if (presses.has('confirm') || click) begin();
     } else {
@@ -144,13 +176,14 @@ function handle({ presses, click, drag, wheel }) {
     const last = ending.stage === 'credits';
     if (last && presses.has('confirm')) {
       ending = null;
+      chosen = { role: game.player.role, sex: game.player.sex }; // the same hero sets out again
       game = newGame();
       view.aim(TITLE_VIEW);
       begin();
     } else if (presses.has('pause') && ['stats', 'credits'].includes(ending.stage)) explore();
     else skip = presses.has('confirm') || presses.has('pause') || Boolean(click);
   } else if (screen === 'paused') {
-    if (presses.has('pause') || presses.has('confirm') || click) screen = 'play';
+    if ((presses.has('pause') && performance.now() - pointer.lostAt > 250) || presses.has('confirm') || click) screen = 'play';
   } else if (screen === 'map') {
     if (presses.has('map') || presses.has('pause')) screen = 'play';
     else if (at && !(inside(mapBox, at) && chooseOnMap(at))) screen = 'play'; // a click on anything else closes it
@@ -158,12 +191,25 @@ function handle({ presses, click, drag, wheel }) {
   else if (presses.has('map') || (at && inside(miniBox, at))) screen = 'map';
   else if (presses.has('pause')) screen = 'paused';
   else {
-    if (drag.x || drag.y) view.orbit(drag.x, drag.y);
+    if ((turn.x || turn.y) && !game.dialog) view.orbit(turn.x, turn.y);
     if (wheel) view.zoomBy(1.1 ** wheel);
     const pick = picked(presses, at);
-    const onTalk = game.dialog && inside(dialogBox(game, hud), at);
-    const attack = (Boolean(click) && !onTalk) || presses.has('attack');
+    const place = strike && 'x' in strike && !pointer.locked() ? toHud(strike) : null;
+    const { bow } = roleOf(game.player);
+    let attack = Boolean(strike) && !inside(miniBox, place) && !(game.dialog && inside(dialogBox(game, hud), place));
+    let loose = false;
+    hud.aiming = false;
+    if (bow) {
+      // A tap shoots as the button comes up; held a little longer it aims, and shoots when it is let go.
+      nocked ||= attack;
+      const meant = nocked ? bowPress(released ?? holding, released !== null) : null;
+      attack = meant === 'tap';
+      loose = meant === 'loose';
+      hud.aiming = meant === 'aim';
+      if (released !== null || holding === 0) nocked = false;
+    }
     const [dodge, parry] = [presses.has('dodge'), presses.has('parry')];
+    if (loose) return { loose, dodge, parry, aim: view.sight(game, bow.aimed.range).angle, flare: presses.has('flare'), interact: presses.has('interact'), eat: presses.has('eat'), pick };
     return { attack, dodge, parry, flare: presses.has('flare'), aim: attack || parry ? swingAim() : null, interact: presses.has('interact'), eat: presses.has('eat'), pick };
   }
   return null;
@@ -198,15 +244,68 @@ function explore() {
 /** Leaves the title or the ending for play: the camera glides down behind the hero, who is told where to go. */
 function begin() {
   if (screen === 'title') game.time = 0; // the title's wait is not part of the voyage
+  game.player.facing = 0;
   savedAt = 0;
   screen = 'play';
   view.glide();
   announce(game, 'Welcome to Fernhollow! Follow the golden trail to Harbor Light');
 }
 
+/** Whether the bow has been taken in hand by the press that is still held. */
+let nocked = false;
+
+/**
+ * The mouse belongs to the game while one plays: the pointer is locked, so that it can turn the camera without end. Esc gives it back and
+ * pauses. A talk, the map and every other screen set it free, to click with. Where a browser will not lock it, moving it turns the camera all the same.
+ */
+const pointer = {
+  wanted: false, freeing: false, lostAt: -1e9,
+  locked: () => document.pointerLockElement === overlay,
+  hold() {
+    try {
+      overlay.requestPointerLock()?.catch?.(() => {}); // refused, for instance just after Esc: the next click asks again
+    } catch {
+      // no such thing here
+    }
+  },
+  follow(strike) {
+    const wanted = screen === 'play' && !game.dialog;
+    if (wanted && !pointer.locked() && (!pointer.wanted || strike)) pointer.hold();
+    if (!wanted && pointer.locked()) {
+      pointer.freeing = true;
+      document.exitPointerLock();
+    }
+    pointer.wanted = wanted;
+    const cursor = wanted ? 'crosshair' : 'default';
+    if (overlay.style.cursor !== cursor) overlay.style.cursor = cursor;
+  },
+};
+document.addEventListener('pointerlockchange', () => {
+  if (pointer.locked()) return;
+  if (!pointer.freeing && screen === 'play') {
+    screen = 'paused';
+    pointer.lostAt = performance.now();
+    saveVoyage();
+  }
+  pointer.freeing = false;
+});
+
+/** Where a tap of the bow goes: what the camera looks at, else the nearest foe about there or close by, else straight ahead. */
+function bowAim(range) {
+  const { player } = game;
+  const seen = view.sight(game, range);
+  if (seen.foe) return seen.angle;
+  const far = (c) => Math.hypot(c.x - player.x, c.y - player.y);
+  const off = (c) => Math.cos(Math.atan2(c.y - player.y, c.x - player.x) - view.look.yaw);
+  const foe = Isles.foesOf(game).filter((c) => far(c) < 110 || (far(c) < range && off(c) > 0.86)).sort((a, b) => far(a) - far(b))[0];
+  return foe ? Math.atan2(foe.y - player.y, foe.x - player.x) : seen.angle;
+}
+
 /** A swing goes for the creature nearest the hero; with none in reach, the way the camera looks. */
 function swingAim() {
   const { player } = game;
+  const { bow } = roleOf(player);
+  if (bow) return bowAim(bow.quick.range);
   const far = (c) => Math.hypot(c.x - player.x, c.y - player.y);
   const foe = Isles.foesOf(game).filter((c) => far(c) < 118).sort((a, b) => far(a) - far(b))[0];
   return foe ? Math.atan2(foe.y - player.y, foe.x - player.x) : view.look.yaw;
@@ -225,7 +324,8 @@ function fitHud() {
   const [w, h] = [Math.max(1, Math.round(window.innerWidth * ratio)), Math.max(1, Math.round(window.innerHeight * ratio))];
   if (overlay.width !== w || overlay.height !== h) Object.assign(overlay, { width: w, height: h });
   // A narrow window shrinks the HUD rather than squeezing its panels together.
-  hud.scale = Math.min(h / HUD_H, w / 1080);
+  const over = screen === 'play' || screen === 'paused';
+  hud.scale = over ? Math.min(h / PLAY_H, w / 1180) : Math.min(h / HUD_H, w / 1080);
   Object.assign(hud, { w: w / hud.scale, h: h / hud.scale, css: hud.scale / ratio });
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, w, h);
@@ -242,10 +342,11 @@ function paint(dt) {
   const { yaw } = view.look;
   if (screen !== 'map') drawLabels(ctx, game, hud, project, screen === 'title');
   if (screen === 'title') {
-    drawTitle(ctx, hud, game.time, best, kept && Isles.describeSave(kept.data));
+    drawTitle(ctx, hud, game.time, best, kept && Isles.describeSave(kept.data), chosen);
+    Isles.drawHeroes(ctx, hud, chosen, Boolean(kept));
     drawQuality(ctx, hud, quality);
   } else drawHud(ctx, game, hud, project, yaw);
-  if (screen !== 'map') miniBox = maps.drawMini(ctx, game, hud, yaw);
+  if (screen !== 'map' && screen !== 'title') miniBox = maps.drawMini(ctx, game, hud, yaw);
   if (screen === 'map') mapBox = maps.drawFull(ctx, game, hud);
   if (screen === 'paused') drawPaused(ctx, hud);
 }
@@ -279,17 +380,19 @@ function run() {
     const dt = Math.max(0, Math.min((now - last) / 1000, MAX_FRAME)); // the first frame's stamp can be older than `last`
     watchPace(now - last);
     last = now;
-    let once = handle(input.take());
+    const taken = input.take();
+    let once = handle(taken);
+    pointer.follow(taken.strike);
     if (screen === 'play') {
       // Keys mean directions on the screen; the game wants them on the map.
-      const { right, ahead } = input.direction();
-      const [sin, cos] = [Math.sin(view.look.yaw), Math.cos(view.look.yaw)];
-      const move = { x: cos * ahead - sin * right, y: sin * ahead + cos * right };
+      const move = headingOf(input.direction(), view.look.yaw);
+      hud.sight = roleOf(game.player).bow ? view.sight(game, roleOf(game.player).bow.aimed.range) : null;
+      const steady = hud.aiming && !once?.loose ? { aiming: true, aim: hud.sight.angle } : {};
       owed += tempo(game.effects, dt);
       // A press waits for the next step when this frame has none.
       if (owed < STEP && once) pending = merge(pending, once);
       while (owed >= STEP) {
-        step(game, { ...NO_CONTROLS, ...merge(pending, once), moveX: move.x, moveY: move.y });
+        step(game, { ...NO_CONTROLS, ...steady, ...merge(pending, once, steady), moveX: move.x, moveY: move.y });
         pending = null;
         once = null;
         owed -= STEP;
@@ -323,9 +426,12 @@ function finish() {
 }
 let skip = false;
 
-function merge(a, b) {
-  if (!a || !b) return a ?? b ?? {};
-  return { attack: a.attack || b.attack, dodge: a.dodge || b.dodge, parry: a.parry || b.parry, flare: a.flare || b.flare, aim: b.aim ?? a.aim, interact: a.interact || b.interact, eat: a.eat || b.eat, pick: b.pick ?? a.pick };
+function merge(a, b, steady = {}) {
+  if (!a || !b) {
+    const { aim, ...rest } = a ?? b ?? {};
+    return { ...rest, aim: aim ?? steady.aim ?? null };
+  }
+  return { attack: a.attack || b.attack, loose: a.loose || b.loose, dodge: a.dodge || b.dodge, parry: a.parry || b.parry, flare: a.flare || b.flare, aim: b.aim ?? a.aim ?? steady.aim ?? null, interact: a.interact || b.interact, eat: a.eat || b.eat, pick: b.pick ?? a.pick };
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -336,14 +442,17 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', saveVoyage);
 
 view.aim(TITLE_VIEW);
+game.player.facing = TITLE_VIEW.yaw + Math.PI - 0.5; // on the title the hero looks out at the player
 const shot = params.get('shot');
 if (shot) {
+  if (shot !== 'title') game.player.facing = 0;
   const angle = stageShot(shot, game);
   if (angle) {
     ending = angle.ending ?? null;
     screen = ending ? 'over' : 'play';
     view.aim(angle);
     hud.help = false; // the key list is put away, as H does
+    if (angle.sight) hud.sight = angle.sight;
   } else game.time = 2.4;
   paint(0);
   requestAnimationFrame(() => {
@@ -351,5 +460,5 @@ if (shot) {
     window.__shotReady = true;
   });
 } else run();
-Isles.peek = () => ({ game, look: view.look, screen, ending, kept: kept?.data ?? null, sound: sound.state(), quality: view.quality(), setting: quality, draws: view.renderer.info.render }); // for tools/browser-check.mjs
+Isles.peek = () => ({ game, look: view.look, screen, ending, kept: kept?.data ?? null, sound: sound.state(), quality: view.quality(), hud: { ...hud, miniBox }, chosen, locked: pointer.locked(), setting: quality, draws: view.renderer.info.render }); // for tools/browser-check.mjs
 })();

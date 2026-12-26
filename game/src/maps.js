@@ -6,7 +6,10 @@ const { WORLD_H, WORLD_W } = Isles;
 const { FOLK, GOLD, hasNews, INK, lantern, panel, pill, questLines, write } = Isles;
 
 const TAU = Math.PI * 2;
-const MINI_SPAN = 1350; // how much of the world the corner map is wide
+const MINI_SPAN = 1150; // how much of the world the corner map is wide
+const MINI_W = 176;
+const MINI_H = (MINI_W * WORLD_H) / WORLD_W;
+const MINI = { w: MINI_W + 12, h: MINI_H + 32 }; // the corner map's panel
 
 function createMaps(ground, world) {
   const picture = ground.picture(1500);
@@ -21,7 +24,7 @@ function createMaps(ground, world) {
     const k = w / span;
     const px = (wx) => x + (wx - left) * k;
     const py = (wy) => y + (wy - top) * k;
-    const unit = big ? 1.7 : 1.35;
+    const unit = big ? 1.7 : 1.05;
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 8);
@@ -299,30 +302,28 @@ function createMaps(ground, world) {
   /** The corner map, drawn anew ten times a second: it is much to draw and changes little. */
   function drawMini(ctx, game, view, yaw) {
     const now = performance.now();
-    const [w, h] = [Math.ceil(300 * view.scale), Math.ceil(250 * view.scale)];
+    const [w, h] = [Math.ceil(210 * view.scale), Math.ceil(180 * view.scale)];
     if (now - drawnAt > 100 || small.width !== w || drawnOf !== game) {
       if (small.width !== w || small.height !== h) Object.assign(small, { width: w, height: h });
       const own = small.getContext('2d');
       own.setTransform(1, 0, 0, 1, 0, 0);
       own.clearRect(0, 0, w, h);
       own.setTransform(view.scale, 0, 0, view.scale, 0, 0);
-      own.translate(300 - view.w, 0);
+      own.translate(210 - view.w, 0);
       paintMini(own, game, view, yaw);
       drawnAt = now;
       drawnOf = game;
     }
-    ctx.drawImage(small, view.w - 300, 0, w / view.scale, h / view.scale);
-    const wide = 268;
-    return { x: view.w - wide - 29, y: 15, w: wide + 14, h: (wide * WORLD_H) / WORLD_W + 36 };
+    ctx.drawImage(small, view.w - 210, 0, w / view.scale, h / view.scale);
+    return { x: view.w - MINI.w - 16, y: 14, ...MINI };
   }
 
   /** What lies around the player, who stays in its middle, and which way the camera looks. */
   function paintMini(ctx, game, view, yaw) {
-    const w = 268;
-    const h = (w * WORLD_H) / WORLD_W;
+    const [w, h] = [MINI_W, MINI_H];
     const x = view.w - w - 22;
-    const y = 22;
-    panel(ctx, x - 7, y - 7, w + 14, h + 36);
+    const y = 20;
+    panel(ctx, x - 6, y - 6, MINI.w, MINI.h);
 
     // The wedge of the world the camera looks into.
     const { player } = game;
@@ -332,18 +333,18 @@ function createMaps(ground, world) {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 8);
     ctx.clip();
-    const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, 52);
+    const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, 40);
     g.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
     g.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, 52, yaw - 0.72, yaw + 0.72);
+    ctx.arc(cx, cy, 40, yaw - 0.72, yaw + 0.72);
     ctx.fill();
     ctx.restore();
     const island = world.islandAt(player.x, player.y);
-    write(ctx, player.aboard || !island ? 'Lantern Sea' : `${island.name} Isle`, x + 4, y + h + 20, 15, { color: '#ffe9a8' });
-    write(ctx, 'M / click: map', x + w - 4, y + h + 20, 14, { color: '#cfc8e6', align: 'right' });
+    write(ctx, player.aboard || !island ? 'Lantern Sea' : island.name, x + 3, y + h + 18, 13.5, { color: '#ffe9a8' });
+    write(ctx, 'M: map', x + w - 3, y + h + 18, 13, { color: '#cfc8e6', align: 'right' });
   }
 
   /** The full map. Returns its box and scale, so a click can pick a beacon. */
@@ -365,5 +366,5 @@ function createMaps(ground, world) {
   return { drawMini, drawFull };
 }
 
-Object.assign(Isles, { createMaps });
+Object.assign(Isles, { createMaps, MINI });
 })();

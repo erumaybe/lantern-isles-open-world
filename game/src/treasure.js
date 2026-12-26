@@ -19,7 +19,7 @@ const TREASURES = [
 const CHART = 'An old chart! Red crosses mark hidden treasure on your map (M)';
 
 /** What the hero can bear: the Ember and the star shards both add to it. */
-const vigour = (bag) => 100 + (bag.heart > 0 ? 40 : 0) + SHARD_HEALTH * bag.shards;
+const vigour = (bag, base = 100) => base + (bag.heart > 0 ? 40 : 0) + SHARD_HEALTH * bag.shards;
 
 /** Gives each new shard its bonus once, wherever it came from. */
 function stepShards(game) {

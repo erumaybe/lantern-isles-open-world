@@ -6,7 +6,7 @@ const THREE = globalThis.THREE;
 const { createBoatModel, createCreatureModel, createKit, createPerson, createSea, createSky, createTerrain, flankAt, fuse, settle, hourAt, plain, shared, solidMany, leafy, leafyFar, lamplight, fire, shapes } = Isles;
 const { createAtmosphere, createPoints, createTrialView, createUltra, duskOf, lower, setRich, tierOf, PILGRIM, PILGRIM_LOOK } = Isles;
 const { createButterflies, createGulls, createNightView, fallsWater, TOWNSFOLK, weatherHour } = Isles;
-const { ELDER, MARKET, HERO, KEEPER, VILLAGERS, LAMP_HEIGHT, SCENERY_MODELS } = Isles;
+const { ELDER, MARKET, KEEPER, VILLAGERS, LAMP_HEIGHT, SCENERY_MODELS } = Isles;
 
 const FOV = 58;
 const HAZE = 4100; // how far one sees before the air turns to horizon
@@ -40,6 +40,7 @@ const LEVELS = [
  * shrinks the picture; `span` is how far its shadows reach to each side, `ahead` how far before the hero their middle is.
  */
 const ULTRA = { ratio: 2, least: 1.5, shadow: 4096, every: 1, grass: 2600, lamps: 10, fine: 2800, rich: 750, span: 1100, ahead: 760 };
+const BY_KEYS = 12; // seconds without the mouse after which the keys lead the view again
 const SPAN = 620; // the reach of every other tier's shadows
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -85,14 +86,28 @@ function createView(canvas, world) {
   const loot = createLootView(scene, world);
   const sparkle = createSparkle(scene, world);
 
-  const hero = createPerson(HERO);
+  /** The hero as chosen (heroes.js); each is built when first worn. */
+  const wardrobe = new Map();
+  let hero = null;
+  function wear({ role, sex }) {
+    const name = `${role}-${sex}`;
+    if (!wardrobe.has(name)) wardrobe.set(name, createPerson(Isles.HERO_LOOKS[role][sex]));
+    const next = wardrobe.get(name);
+    if (next === hero) return;
+    if (hero) scene.remove(hero.root);
+    scene.add(next.root);
+    if (heroGlow) next.lamp.add(heroGlow);
+    hero = next;
+  }
+  let heroGlow = null;
+  wear(Isles.DEFAULT_HERO);
   const boat = createBoatModel();
   const slash = createSlash();
   const wake = createWake();
   const flares = createFlares(scene);
   const night = createNightView(scene, world, halo);
   const ultra = createUltra(scene, world, halo);
-  scene.add(hero.root, boat.root, slash.mesh, wake.mesh);
+  scene.add(boat.root, slash.mesh, wake.mesh);
   // The lantern in the hero's hand and the one on the stern glow as it gets dark.
   const glows = [[hero.lamp, 0, -8, 0, 46], [boat.root, -70, 46, -17, 190]].map(([on, x, y, z, size]) => {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: '#ffb35a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
@@ -101,6 +116,8 @@ function createView(canvas, world) {
     on.add(glow);
     return { glow, size };
   });
+  heroGlow = glows[0].glow;
+  const flyArrows = Isles.createArrowsView(scene, world);
   const folk = PEOPLE.map((p) => {
     const person = createPerson(p.look);
     person.root.position.set(p.x, world.footingAt(p.x, p.y), p.y);
@@ -123,14 +140,14 @@ function createView(canvas, world) {
   scene.remove(sample);
 
   // ---- the camera
-  const look = { yaw: 0, pitch: 0.3, zoom: 1, distance: 190, free: 99, set: false, at: new THREE.Vector3(), shift: 0 };
+  const look = { ...Isles.createLook(), steered: false, aim: 0, zoom: 1, distance: 190, free: 99, set: false, at: new THREE.Vector3(), shift: 0 };
   const size = { w: 0, h: 0, ratio: 1 };
   let tier = tierOf('auto');
   let draws = LEVELS[0]; // what the tier draws: a line of LEVELS, or ULTRA
   let frames = 0;
   let heroTurn = 0;
   let heroHeight = 0;
-  const motion = { go: 0, lean: 0, rest: 0, kick: 0, guard: 0 }; // how the hero moves, eased from frame to frame
+  const motion = { go: 0, lean: 0, rest: 0, kick: 0, guard: 0, aim: 0 }; // how the hero moves, eased from frame to frame
 
   function resize() {
     const ratio = Math.min(Math.max(draws.least ?? 0, window.devicePixelRatio || 1), draws.ratio);
@@ -176,12 +193,12 @@ function createView(canvas, world) {
     for (const { glow, size: usual } of glows) glow.scale.setScalar(usual * (tier.ultra ? 1.12 : 1));
   }
 
-  /** Turns the camera by a mouse drag, in CSS pixels. */
+  /** Turns the camera as the mouse moves, in CSS pixels; `follow` eases it there. */
   function orbit(dx, dy) {
-    look.yaw += dx * 0.0052;
-    look.pitch = Math.max(-0.12, Math.min(1.25, look.pitch + dy * 0.004));
+    Isles.turnLook(look, dx, dy, look.aim > 0.5);
     look.free = 0;
-    if (look.settle) look.settle.pitch = look.pitch;
+    look.steered = true;
+    if (look.settle) look.settle.pitch = look.pitch + look.owedPitch;
   }
   const zoomBy = (k) => (look.zoom = Math.max(0.6, Math.min(1.9, look.zoom * k)));
 
@@ -198,6 +215,8 @@ function createView(canvas, world) {
   function follow(game, dt) {
     const { player, boat: hull } = game;
     look.free += dt;
+    Isles.easeLook(look, dt);
+    look.aim += ((player.aiming ? 1 : 0) - look.aim) * (look.set ? ease(player.aiming ? 13 : 9, dt) : 1);
     if (look.settle) {
       const k = ease(2.6, dt);
       look.pitch += (look.settle.pitch - look.pitch) * k;
@@ -205,8 +224,8 @@ function createView(canvas, world) {
       if (Math.abs(look.shift) < 0.001) Object.assign(look, { shift: 0, settle: null });
     }
     const moving = player.aboard ? hull.speed > 30 : player.moving;
-    if (moving && look.free > 1.4) {
-      // Drift round behind the way they go, but let someone run towards the camera.
+    // For whoever plays by the keys alone the view drifts round behind the way they go, unless they run towards it. A hand on the mouse rules it.
+    if (moving && look.free > (look.steered ? BY_KEYS : 1.4)) {
       const off = turnTo(look.yaw, player.facing);
       const pull = Math.max(0, Math.cos(off / 2)) * Math.min(1, Math.abs(off) * 2);
       if (Math.abs(off) < 2.5) look.yaw += Math.sign(off) * Math.min(Math.abs(off), pull * dt * (player.aboard ? 1.1 : 0.75));
@@ -214,11 +233,11 @@ function createView(canvas, world) {
     // The view opens a little at speed.
     const rush = player.aboard ? Math.min(1.25, hull.speed / 330) * 6.5 : player.moving ? 3.5 : 0;
     motion.kick += (rush - motion.kick) * (look.set ? ease(2.2, dt) : 1);
-    camera.fov = FOV + motion.kick;
-    const wanted = (player.aboard ? 330 : 185) * look.zoom;
-    look.distance += (wanted - look.distance) * (look.set ? ease(3, dt) : 1);
+    camera.fov = FOV + motion.kick - 12 * look.aim;
+    const wanted = (player.aboard ? 330 : 185) * look.zoom * (1 - look.aim) + 138 * look.aim; // an aim brings it in over the shoulder
+    look.distance += (wanted - look.distance) * (look.set ? ease(look.aim > 0.02 ? 12 : 3, dt) : 1);
     const [sin, cos] = [Math.sin(look.yaw), Math.cos(look.yaw)];
-    const shoulder = player.aboard ? 34 : 20;
+    const shoulder = (player.aboard ? 34 : 20) + 12 * look.aim;
     const aim = new THREE.Vector3(player.x - sin * shoulder, heroHeight + (player.aboard ? 62 : 52), player.y + cos * shoulder);
     if (look.set) {
       const k = ease(9.5, dt);
@@ -240,7 +259,7 @@ function createView(canvas, world) {
     }
     const [x, z] = [look.at.x - cos * flat * reach, look.at.z - sin * flat * reach];
     const y = Math.max(look.at.y + rise * reach, world.footingAt(x, z) + 16);
-    const shake = game.shake * 5;
+    const shake = game.shake * 5 * (1 - 0.6 * look.aim);
     camera.position.set(x + Math.sin(game.time * 71) * shake, y + Math.cos(game.time * 83) * shake, z);
     // Look a little past the hero, which sets them in the lower part of the picture.
     camera.lookAt(look.at.x + cos * 130, look.at.y + 26 - rise * 60, look.at.z + sin * 130);
@@ -273,7 +292,9 @@ function createView(canvas, world) {
     const { player, quests, time } = game;
     const { weather, light } = game;
     const hour = weatherHour(hourAt(film?.clock ?? quests.clock), weather);
+    wear(player);
     placeHero(game, dt);
+    flyArrows(film ? [] : game.arrows, dt);
     if (film) shoot(film);
     else follow(game, dt);
 
@@ -382,7 +403,7 @@ function createView(canvas, world) {
     } else {
       const foot = world.footingAt(player.x, player.y);
       heroHeight = Math.abs(foot - heroHeight) > 60 || dt === 0 ? foot : heroHeight + (foot - heroHeight) * ease(16, dt);
-      const turned = turnTo(heroTurn, player.facing) * (dt === 0 ? 1 : ease(11, dt));
+      const turned = turnTo(heroTurn, player.facing) * (dt === 0 ? 1 : ease(player.aiming || player.swing > 0 ? 30 : 11, dt));
       heroTurn += turned;
       motion.go += ((player.moving ? 1 : 0) - motion.go) * (dt === 0 ? 1 : ease(11, dt));
       const bank = dt === 0 ? 0 : Math.max(-0.26, Math.min(0.26, (turned / dt) * 0.06)) * motion.go;
@@ -390,7 +411,7 @@ function createView(canvas, world) {
       motion.rest = player.swing > 0 ? 1 : Math.max(0, motion.rest - dt / 0.22);
       hero.root.position.set(player.x, heroHeight, player.y);
       hero.root.rotation.set(0, -heroTurn, 0);
-      const roll = player.roll > 0 ? 1 - player.roll / Isles.ROLL.time : 0;
+      const roll = player.roll > 0 ? 1 - player.roll / Isles.roleOf(player).roll.time : 0;
       if (roll > 0) {
         // Head over heels about the middle of the curled-up body.
         const over = -(3 * roll * roll - 2 * roll ** 3) * Math.PI * 2;
@@ -403,7 +424,10 @@ function createView(canvas, world) {
       }
       const wants = player.guard > 0 || player.parried > 0 ? 1 : 0;
       motion.guard += (wants - motion.guard) * (dt === 0 ? 1 : ease(wants ? 40 : 12, dt));
-      hero.pose({ roll, guard: motion.guard > 0.03 ? motion.guard : 0, go: motion.go, stride: player.stride * 1.15, swing: player.swing > 0 ? Math.max(0.01, 1 - player.swing / 0.26) : 0, rest: motion.rest, lean: motion.lean, time });
+      const { bow, swing } = Isles.roleOf(player);
+      const raised = bow && (player.aiming || player.swing > 0) ? 1 : 0;
+      motion.aim += (raised - motion.aim) * (dt === 0 ? 1 : ease(raised ? 26 : 9, dt));
+      hero.pose({ aim: motion.aim, draw: player.aiming ? 0.3 + 0.7 * player.draw : 0, roll, guard: motion.guard > 0.03 ? motion.guard : 0, go: motion.go, stride: player.stride * 1.15, swing: player.swing > 0 ? Math.max(0.01, 1 - player.swing / swing) : 0, rest: motion.rest, lean: motion.lean, time });
     }
     hero.root.visible = !(player.hurtFor > 0 && Math.sin(time * 40) > 0.4);
     slash.update(player, heroHeight, dt);
@@ -480,6 +504,33 @@ function createView(canvas, world) {
     look.free = 99;
     look.set = false;
     look.settle = null;
+    look.owedYaw = look.owedPitch = 0;
+  }
+
+  /**
+   * What the middle of the picture lies on, for an archer: the first foe the camera's line meets within `range` of the hero, or the
+   * ground there. {angle, foe}: the way to shoot from where the hero stands, and the foe or null.
+   */
+  const line = new THREE.Vector3();
+  function sight(game, range) {
+    const { player } = game;
+    camera.getWorldDirection(line);
+    const from = camera.position;
+    const near = Math.hypot(player.x - from.x, player.y - from.z);
+    const flat = Math.max(0.2, Math.hypot(line.x, line.z));
+    const foes = Isles.foesOf(game).filter((f) => Math.hypot(f.x - player.x, f.y - player.y) < range + 40);
+    let at = null;
+    let foe = null;
+    for (let d = near + 24; d < near + range && !foe; d += 9) {
+      const k = d / flat;
+      const [x, y, z] = [from.x + line.x * k, from.y + line.y * k, from.z + line.z * k];
+      foe = foes.find((f) => Math.hypot(f.x - x, f.y - z) < Isles.girthOf(f) + 24 && y < world.footingAt(f.x, f.y) + 96 + Isles.girthOf(f) * 2.4 && y > world.footingAt(f.x, f.y) - 24) ?? null;
+      if (y < world.footingAt(x, z) && d > near + 120) break;
+      at = [x, z];
+    }
+    if (foe) at = [foe.x, foe.y];
+    if (!at) return { angle: look.yaw, foe: null };
+    return { angle: Math.atan2(at[1] - player.y, at[0] - player.x), foe };
   }
 
   /** Eases from wherever the camera is to its usual place behind the hero. */
@@ -508,7 +559,7 @@ function createView(canvas, world) {
     return { x: (spot.x * 0.5 + 0.5) * size.w, y: (0.5 - spot.y * 0.5) * size.h, far, behind: false };
   }
 
-  return { draw, drawLess, setQuality, quality: () => (tier.ultra ? 'ultra' : tier.level), orbit, zoomBy, aim, glide, project, look, renderer };
+  return { draw, drawLess, setQuality, quality: () => (tier.ultra ? 'ultra' : tier.level), orbit, zoomBy, aim, glide, sight, project, look, renderer };
 }
 
 /** How much each kind varies in girth, in height, and how far it leans. */
@@ -1010,9 +1061,11 @@ function createSlash() {
   let after = LINGER;
   function update(player, height, dt) {
     after = player.swing > 0 ? 0 : after + dt;
-    mesh.visible = after < LINGER && player.roll === 0 && player.guard === 0;
+    const { swing, reach } = Isles.roleOf(player);
+    mesh.visible = reach > 0 && after < LINGER && player.roll === 0 && player.guard === 0;
     if (!mesh.visible) return;
-    const k = 1 - player.swing / 0.26;
+    const k = 1 - player.swing / swing;
+    mesh.scale.setScalar(reach / 78);
     material.uniforms.hot.value = player.keen ? 1 : 0;
     mesh.position.set(player.x, height + 26, player.y);
     mesh.rotation.set(0.3, -player.swingAngle, 0.34); // a rising cut, so that it also reads from behind

@@ -36,13 +36,13 @@ const VOYAGE = [
   ['Win each lighthouse its light', 'A fight, a puzzle, a lost key: no two ask the same'],
   ['Mind your lantern', 'The dark hunts, but never where light falls'],
 ];
-const KEYS = [['WASD', 'Walk and sail'], ['Drag', 'Look around'], ['E', 'Talk or use'], ['M', 'Map'], ['Click', 'Swing sword'], ['Right-click', 'Parry the glint'], ['Space', 'Dodge roll'], ['R', 'Flare lantern'], ['Q', 'Eat bread'], ['N / B', 'Sound / music']];
+const KEYS = [['WASD', 'Walk and sail'], ['Mouse', 'Look around'], ['E', 'Talk or use'], ['M', 'Map'], ['Click', 'Swing sword'], ['Right-click', 'Parry the glint'], ['Space', 'Dodge roll'], ['R', 'Flare lantern'], ['Q', 'Eat bread'], ['N / B', 'Sound / music']];
 
 /** The title's two buttons once there is a voyage to go on with. */
 const titleButtons = () => [{ name: 'continue', x: 46, y: 594, w: 262, h: 54 }, { name: 'new', x: 320, y: 594, w: 156, h: 54 }];
 
 /** `saved` says in a few words what the saved voyage is, or is null when there is none. */
-function drawTitle(ctx, view, time, best, saved = null) {
+function drawTitle(ctx, view, time, best, saved = null, hero = Isles.DEFAULT_HERO) {
   const g = ctx.createLinearGradient(0, 0, 640, 0);
   g.addColorStop(0, 'rgba(24, 18, 48, 0.95)');
   g.addColorStop(0.68, 'rgba(24, 18, 48, 0.84)');
@@ -67,7 +67,8 @@ function drawTitle(ctx, view, time, best, saved = null) {
   for (let i = 0; i < 7; i++) lantern(ctx, 60 + i * 33, 424, 26, i < 1 + (Math.floor(time * 1.5) % 7));
   write(ctx, 'No time limit', 476, 421, 14.5, { align: 'right', color: GOLD, weight: 800 });
   write(ctx, 'day and night come and go', 476, 438, 12.5, { align: 'right', color: '#d9d0f0' });
-  KEYS.forEach(([key, what], i) => {
+  KEYS.forEach(([key, usual], i) => {
+    const what = key === 'Click' && Isles.ROLES[hero.role].bow ? 'Shoot, or aim' : key === 'Click' && hero.role === 'assassin' ? 'Strike' : usual;
     const [x, y] = [46 + (i % 2) * 222, 454 + Math.floor(i / 2) * 27];
     keyCap(ctx, x, y, key, 22, 86, true);
     write(ctx, what, x + 96, y + 16.5, 14.5, { color: '#f1ecff' });
@@ -77,9 +78,89 @@ function drawTitle(ctx, view, time, best, saved = null) {
     button(ctx, on.x, on.y, on.w, 'Continue: Enter', time);
     panel(ctx, fresh.x, fresh.y, fresh.w, fresh.h, { fill: 'rgba(255, 255, 255, 0.1)', edge: GOLD, radius: 27 });
     write(ctx, 'New voyage: 2', fresh.x + fresh.w / 2, fresh.y + 34, 17, { align: 'center', color: '#ffe9a8', weight: 800 });
-    write(ctx, `Saved voyage: ${saved}`, 46, 672, 14.5, { color: '#ffe9a8' });
+    write(ctx, `Saved: ${saved}`, 46, 672, 14.5, { color: '#ffe9a8' });
   } else button(ctx, 46, 594, 430, 'Begin: press Enter or click', time);
   if (best > 0) write(ctx, `Fastest voyage: all lit in ${clock(best)}`, 46, saved ? 694 : 684, saved ? 13.5 : 15, { color: '#cfc8e6' });
+}
+
+/** The title's cards to choose a hero by, down the right side: a box for each calling and for man or woman, `pick` being what it chooses. */
+const HERO_W = 256;
+function heroBoxes(view) {
+  const x = view.w - HERO_W - 22;
+  const roles = Object.keys(Isles.ROLES).map((role, i) => ({ pick: { role }, x: x + 10, y: 62 + i * 126, w: HERO_W - 20, h: 118 }));
+  const wide = (HERO_W - 26) / 2;
+  const sexes = Object.keys(Isles.SEXES).map((sex, i) => ({ pick: { sex }, x: x + 10 + i * (wide + 6), y: 442, w: wide, h: 32 }));
+  return [...roles, ...sexes];
+}
+
+function drawHeroes(ctx, view, chosen, saved) {
+  const boxes = heroBoxes(view);
+  const x = view.w - HERO_W - 22;
+  panel(ctx, x, 22, HERO_W, 484);
+  write(ctx, 'Choose your hero', x + 14, 48, 18, { color: GOLD, weight: 800 });
+  for (const { pick, x: bx, y, w, h } of boxes) {
+    const on = pick.role ? pick.role === chosen.role : pick.sex === chosen.sex;
+    ctx.beginPath();
+    ctx.roundRect(bx, y, w, h, 11);
+    ctx.fillStyle = on ? (pick.role ? 'rgba(255, 207, 74, 0.2)' : GOLD) : 'rgba(255, 255, 255, 0.07)';
+    ctx.fill();
+    ctx.strokeStyle = on ? GOLD : 'rgba(255, 220, 140, 0.25)';
+    ctx.lineWidth = on ? 3 : 1.5;
+    ctx.stroke();
+    if (!pick.role) {
+      write(ctx, Isles.SEXES[pick.sex], bx + w / 2, y + 21.5, 15, { align: 'center', color: on ? INK : '#f1ecff', weight: 800 });
+      continue;
+    }
+    const role = Isles.ROLES[pick.role];
+    crest(ctx, pick.role, bx + 27, y + 30, on);
+    write(ctx, role.name, bx + 54, y + 27, 18, { color: on ? '#ffe9a8' : '#ffffff', weight: 800 });
+    write(ctx, role.line, bx + 54, y + 45, 11.5, { color: '#d9d0f0' });
+    role.traits.forEach((trait, i) => write(ctx, `•  ${trait}`, bx + 14, y + 72 + i * 20, 12.5, { color: '#f1ecff' }));
+  }
+  write(ctx, saved ? 'For a new voyage  ·  Arrow keys' : 'Click, or use the arrow keys', x + HERO_W / 2, 494, 12.5, { align: 'center', color: '#cfc8e6' });
+}
+
+/** A calling's sign: a sword, two daggers or a bow. */
+function crest(ctx, role, x, y, on) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.fillStyle = on ? GOLD : '#4a4168';
+  ctx.fill();
+  ctx.strokeStyle = ctx.fillStyle = on ? INK : '#e6dff7';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 2.6;
+  const line = (...points) => {
+    ctx.beginPath();
+    for (const p of points) ctx.lineTo(...p);
+    ctx.stroke();
+  };
+  const blade = (long) => {
+    line([0, 9], [0, 9 - long]);
+    line([-4, 4], [4, 4]);
+  };
+  if (role === 'voyager') {
+    ctx.rotate(Math.PI / 4);
+    blade(20);
+  } else if (role === 'assassin') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(side * 0.72);
+      blade(17);
+      ctx.restore();
+    }
+  } else {
+    ctx.beginPath();
+    ctx.arc(-5, 0, 12, -1.1, 1.1);
+    ctx.stroke();
+    ctx.lineWidth = 1.4;
+    line([0.4, -10.7], [-6, 0], [0.4, 10.7]);
+    ctx.lineWidth = 2.2;
+    line([-6, 0], [12, 0]);
+    line([8, -3.5], [12, 0], [8, 3.5]);
+  }
+  ctx.restore();
 }
 
 /** The title's graphics buttons, in the corner across from its words: a box for each setting. */
@@ -120,7 +201,7 @@ function card(ctx, view, w, h) {
 function drawPaused(ctx, view) {
   const { y, mid } = card(ctx, view, 440, 196);
   title(ctx, 'Paused', mid, y + 78, 46, 'center');
-  write(ctx, 'Enter or Esc to go on   ·   N sound   ·   B music', mid, y + 126, 17, { align: 'center' });
+  write(ctx, 'Click or Enter to go on   ·   N sound   ·   B music', mid, y + 126, 17, { align: 'center' });
   write(ctx, 'Your voyage is saved as you play', mid, y + 162, 14.5, { align: 'center', color: '#cfc8e6' });
 }
 
@@ -304,5 +385,5 @@ function endingWords(game, ending) {
   return 'Thank you for playing Lantern Isles. Enter: new voyage. Escape: keep exploring';
 }
 
-Object.assign(Isles, { drawTitle, titleButtons, drawQuality, qualityBoxes, drawPaused, drawEnding, endingWords });
+Object.assign(Isles, { drawTitle, titleButtons, heroBoxes, drawHeroes, drawQuality, qualityBoxes, drawPaused, drawEnding, endingWords });
 })();

@@ -23,7 +23,7 @@ const [THIGH, SHIN] = [9.6, 11]; // hip to knee, knee to sole
 /**
  * A person with joints. `pose` takes what they are doing: `go` (0 still .. 1 running), `stride` (the walk's phase), `lean`
  * into a turn, `swing` (0..1 through a sword stroke, 0 when idle), `rest` (1..0 while the sword arm settles), `roll` (0..1 through a
- * dodge roll), `guard` (the sword held up against a blow) and `steering`.
+ * dodge roll), `guard` (the weapon held up against a blow), `aim` and `draw` (a bow raised, and its string drawn, 0..1) and `steering`.
  */
 function createPerson(look) {
   const root = new THREE.Group();
@@ -37,9 +37,9 @@ function createPerson(look) {
   const cloth = { shade: 0.72, mottle: 0.03 };
   // A tunic that flares over the hips and rounds in at the shoulders.
   const torso = createKit()
-    .add(turned([[7.2, -6.4], [8.7, -6], [7.9, -1], [7, 3], [7.4, 8], [8, 12.5], [7.3, 16.4], [4.6, 19], [0, 19.8]], 18), look.coat, { sx: 0.88 }, cloth)
-    .add(turned([[8.55, -6.8], [9, -6.1], [8.55, -4.6]], 18), look.trim, { sx: 0.88 })
-    .add(turned([[7.3, 1], [7.75, 1.4], [7.6, 3.9], [7.1, 4.2]], 18), '#6b4529', { sx: 0.9 })
+    .add(turned(look.woman ? [[8.8, -8.6], [10.6, -8], [8.7, -2], [6.1, 3], [6.5, 8], [7.3, 12], [6.7, 16], [4.4, 18.8], [0, 19.8]] : [[7.2, -6.4], [8.7, -6], [7.9, -1], [7, 3], [7.4, 8], [8, 12.5], [7.3, 16.4], [4.6, 19], [0, 19.8]], 18), look.coat, { sx: 0.88 }, cloth)
+    .add(turned(look.woman ? [[10.4, -8.9], [10.9, -8.1], [10.1, -6.4]] : [[8.55, -6.8], [9, -6.1], [8.55, -4.6]], 18), look.trim, { sx: 0.88 })
+    .add(turned(look.woman ? [[6.5, 1.4], [6.9, 1.8], [6.7, 4.1], [6.3, 4.4]] : [[7.3, 1], [7.75, 1.4], [7.6, 3.9], [7.1, 4.2]], 18), '#6b4529', { sx: 0.9 })
     .add(soft(1.8, 3.6, 4.2, 0.7), '#f3cf6c', { x: 7, y: 2.6 })
     .add(ring(0.36), look.scarf, { y: 18.8, rx: Math.PI / 2, sx: 4.9, sy: 5.2, sz: 6 })
     .add(ball, look.scarf, { x: 5.2, y: 17.4, z: 2, sx: 2.2, sy: 2.6, sz: 2.4 });
@@ -52,8 +52,9 @@ function createPerson(look) {
       .add(tube(1, 1, 12), '#8f6240', { x: -10, y: 19, z: -4.6, rx: Math.PI / 2, sx: 3.4, sy: 1.4, sz: 3.4 });
     for (const z of [-5.4, 5.4]) torso.add(stem([[-6, 17, z], [2, 18.2, z], [7, 12, z], [5.6, 5, z]], 0.95, 0.95, 7, 5), '#8f6240');
   }
+  if (look.bow) Isles.quiver(torso);
   const body = joint(torso, 0, THIGH + SHIN, 0);
-  const tail = joint(createKit()
+  const tail = joint(look.cape ? Isles.cape(look.cape) : createKit()
     .add(stem([[0, 0, 0], [-2.6, -5, 0.6], [-3.4, -12, 1.6]], 2, 1.5, 4, 6), look.scarf, { sz: 1.3 })
     .add(stem([[0, 0, -1], [-2, -4, -2.4], [-2.6, -9, -3.4]], 1.8, 1.3, 4, 6), look.scarf, { sz: 1.3 }), look.pack ? -4.4 : -5.6, 19, look.pack ? -5.4 : 1.6, body);
 
@@ -69,17 +70,18 @@ function createPerson(look) {
     .add(ball, '#eea78a', { x: 6.6, y: 4.4, z: -4.2, sx: 1, sy: 1, sz: 1.3 });
   for (const z of [-7.7, 7.7]) headKit.add(ball, SKIN, { x: 0.2, y: 6.4, z, sx: 1.6, sy: 2, sz: 1.1 });
   // A woven hat with a brim that curls.
-  headKit.add(turned([[8, 0.6], [11.4, 0], [14.2, 1.1], [15.2, 2.6], [14, 1.9], [11, 1], [8.2, 1.6], [8, 4.4], [7, 7.2], [4.4, 9.1], [0, 9.6]], 22), look.hat, { x: -0.6, y: 11.4, rz: 0.07 }, { shade: 0.78, mottle: 0.05 })
+  if (!Isles.headwear?.(headKit, look)) headKit.add(turned([[8, 0.6], [11.4, 0], [14.2, 1.1], [15.2, 2.6], [14, 1.9], [11, 1], [8.2, 1.6], [8, 4.4], [7, 7.2], [4.4, 9.1], [0, 9.6]], 22), look.hat, { x: -0.6, y: 11.4, rz: 0.07 }, { shade: 0.78, mottle: 0.05 })
     .add(turned([[8.5, 1.4], [8.6, 3.9], [8.1, 4.4]], 22), look.band, { x: -0.6, y: 11.4, rz: 0.07 });
   if (look.beard) headKit.add(lump(2, 0.14, 2), '#f0ece6', { x: 4.8, y: 1.4, sx: 4.6, sy: 6.6, sz: 5.8 }, { shade: 0.84 });
   const head = joint(headKit, 0.4, 20.4, 0, body);
 
+  const [hose, leather] = [look.legs ?? '#5b5270', look.boots ?? '#7a5134'];
   const legs = [-1, 1].map((side) => {
-    const hip = joint(createKit().add(stem([[0, 1, 0], [0.4, -5, 0], [0, -THIGH, 0]], 3.9, 2.9, 4, 9), '#5b5270', {}, cloth).add(ball, '#5b5270', { y: -THIGH, s: 2.9 }), 0, THIGH + SHIN, side * 3.9);
+    const hip = joint(createKit().add(stem([[0, 1, 0], [0.4, -5, 0], [0, -THIGH, 0]], 3.9, 2.9, 4, 9), hose, {}, cloth).add(ball, hose, { y: -THIGH, s: 2.9 }), 0, THIGH + SHIN, side * 3.9);
     const knee = joint(createKit()
-      .add(stem([[0, 0, 0], [-0.4, -3, 0], [0, -6, 0]], 2.9, 2.5, 3, 9), '#5b5270')
-      .add(turned([[2.6, -10.2], [3.1, -8], [3.5, -4.4], [3.8, -3.6], [3, -3.4]], 12), '#7a5134', {}, { shade: 0.75 })
-      .add(ball, '#7a5134', { x: 1.9, y: -9, sx: 4.9, sy: 2.5, sz: 3.2 }, { shade: 0.8 })
+      .add(stem([[0, 0, 0], [-0.4, -3, 0], [0, -6, 0]], 2.9, 2.5, 3, 9), hose)
+      .add(turned([[2.6, -10.2], [3.1, -8], [3.5, -4.4], [3.8, -3.6], [3, -3.4]], 12), leather, {}, { shade: 0.75 })
+      .add(ball, leather, { x: 1.9, y: -9, sx: 4.9, sy: 2.5, sz: 3.2 }, { shade: 0.8 })
       .add(soft(9, 1.4, 5.8, 0.6), '#503421', { x: 1.6, y: -10.5 }), 0, -THIGH, 0, hip);
     return { hip, knee };
   });
@@ -96,7 +98,7 @@ function createPerson(look) {
   const [left, right] = arms;
   let lamp = null;
   if (look.lantern) {
-    lamp = joint(null, 0.4, -9.6, 0, left.elbow);
+    lamp = look.belt ? joint(null, 2, 1.4, look.woman ? -8.6 : -9, body) : joint(null, 0.4, -9.6, 0, left.elbow); // whoever needs both hands wears it
     lamp.add(createKit()
       .add(ring(0.13), '#454854', { y: -1.4, s: 2.6 })
       .add(swoop(10), '#454854', { y: -5.2, sx: 3.6, sy: 3, sz: 3.6 })
@@ -106,8 +108,16 @@ function createPerson(look) {
   }
   let sword = null;
   let sheathed = null;
+  let second = null; // the blade in the other hand
+  const dagger = () => createKit()
+    .add(box, '#dfe8f2', { x: 9, sx: 12, sy: 1, sz: 3 })
+    .add(cone(4), '#f6fafd', { x: 17.4, rz: -Math.PI / 2, sx: 0.7, sy: 5, sz: 2.1 })
+    .add(soft(1.7, 2.2, 6.6, 0.7), look.trim, { x: 2.8 })
+    .add(tube(1, 1, 8), '#2a2430', { x: -1, rz: Math.PI / 2, sx: 1.2, sy: 6.4, sz: 1.2 })
+    .add(ball, look.trim, { x: -4.6, s: 1.5 })
+    .mesh({ material: plain });
   if (look.sword) {
-    const blade = () => createKit()
+    const blade = () => look.daggers ? dagger() : createKit()
       .add(box, '#e9eff5', { x: 16, sx: 24, sy: 1.1, sz: 3.6 })
       .add(cone(4), '#f6fafd', { x: 30.4, rz: -Math.PI / 2, sx: 0.8, sy: 5, sz: 2.5 })
       .add(box, '#b9c6d4', { x: 15, sx: 22, sy: 1.5, sz: 0.9 })
@@ -122,11 +132,27 @@ function createPerson(look) {
     sheathed.position.set(-15.2, 23, 8);
     sheathed.rotation.set(0, 0, -Math.PI / 2);
     sheathed.rotateY(-0.72);
+    if (look.daggers) {
+      // Two of them, crossed at the small of the back.
+      sheathed = new THREE.Group();
+      for (const side of [-1, 1]) {
+        const one = dagger();
+        one.position.set(-10.4 - side * 0.8, 6.4, side * 7);
+        one.rotation.set(0, side * Math.PI / 2, 0);
+        one.rotateZ(-0.35);
+        sheathed.add(one);
+      }
+      second = dagger();
+      second.position.y = -8.4;
+      left.elbow.add(second);
+    }
     body.add(sheathed);
   }
 
+  const bow = look.bow ? Isles.createBow({ body, left, right }) : null;
+
   const mix = (a, b, k) => a + (b - a) * k;
-  function pose({ go = 0, stride = 0, swing = 0, rest = 0, time = 0, steering = false, lean = 0, roll = 0, guard = 0 }) {
+  function pose({ go = 0, stride = 0, swing = 0, rest = 0, time = 0, steering = false, lean = 0, roll = 0, guard = 0, aim = 0, draw = 0 }) {
     const breath = Math.sin(time * 1.9);
     // Still: weight on one leg, then the other. Running: the free leg folds up as it comes forward.
     const shift = Math.sin(time * 0.55) * (1 - go);
@@ -149,7 +175,7 @@ function createPerson(look) {
     tail.rotation.set(Math.sin(stride * 2) * 0.12 * go, 0, -go * (0.75 + 0.14 * Math.sin(stride * 2)) - 0.03 * breath);
     arms.forEach(({ shoulder, elbow }, i) => {
       const side = i ? 1 : -1;
-      const carries = i === 0 && look.lantern;
+      const carries = i === 0 && look.lantern && !look.belt;
       const beat = Math.sin(stride + (i ? 0 : Math.PI)) * (carries ? 0.45 : 1);
       shoulder.rotation.set(-side * (0.13 + 0.02 * breath + 0.05 * go), 0, mix(0.04 + (carries ? 0.2 : 0), 0.05 + 0.72 * beat, go));
       elbow.rotation.set(0, 0, mix(carries ? 0.5 : 0.2, 0.85 + 0.35 * beat, go));
@@ -162,6 +188,7 @@ function createPerson(look) {
       const active = swing > 0 || rest > 0;
       sword.visible = active;
       sheathed.visible = !active;
+      if (second) second.visible = active;
       if (active) {
         // Wound up over the right shoulder, then across the front to the left, fast at first; then the arm comes home.
         const k = swing > 0 ? 1 - (1 - swing) ** 2.2 : 1;
@@ -171,6 +198,12 @@ function createPerson(look) {
         right.shoulder.rotation.set(0, mix(0, -0.75 + 1.35 * k, home), mix(0.5, 1.72 - 0.42 * k, home));
         right.elbow.rotation.z = mix(0.6, 0.55 * (1 - k) + 0.05, home);
         sword.rotation.set(0, 0, -1.4 + 0.5 * (1 - home));
+        if (second) {
+          // The other dagger follows from the far side, low.
+          left.shoulder.rotation.set(0, mix(0, 0.9 - 1.5 * k, home), mix(0.4, 1.15 + 0.3 * k, home));
+          left.elbow.rotation.z = mix(0.6, 0.7 * (1 - k), home);
+          second.rotation.set(0, 0, -1.4 + 0.5 * (1 - home));
+        }
       }
     }
     if (guard > 0 && sword) {
@@ -182,7 +215,14 @@ function createPerson(look) {
       right.shoulder.rotation.set(0, mix(0, 0.5, guard), mix(0.5, 1.25, guard));
       right.elbow.rotation.z = mix(0.5, 0.75, guard);
       sword.rotation.set(0.55 * guard, 0, -0.45 * guard);
+      if (second) {
+        second.visible = true;
+        left.shoulder.rotation.set(0, mix(0, -0.5, guard), mix(0.4, 1.25, guard));
+        left.elbow.rotation.z = mix(0.5, 0.75, guard);
+        second.rotation.set(-0.55 * guard, 0, -0.45 * guard);
+      }
     }
+    bow?.({ aim: roll > 0 ? 0 : aim, draw, loosed: swing, guard, mix, head });
     if (roll > 0) {
       // Curled up: knees to the chest, head down, arms round them.
       const tuck = Math.min(1, roll * 6, (1 - roll) * 5);
@@ -199,7 +239,7 @@ function createPerson(look) {
         elbow.rotation.z = mix(elbow.rotation.z, 1.2, tuck);
       }
     }
-    if (lamp) lamp.rotation.z = -(body.rotation.z + left.shoulder.rotation.z + left.elbow.rotation.z) + Math.sin(stride + 0.8) * 0.3 * go + breath * 0.04;
+    if (lamp) lamp.rotation.z = -(body.rotation.z + (look.belt ? 0 : left.shoulder.rotation.z + left.elbow.rotation.z)) + Math.sin(stride + 0.8) * 0.3 * go + breath * 0.04;
   }
   pose({});
   return { root, pose, lamp };

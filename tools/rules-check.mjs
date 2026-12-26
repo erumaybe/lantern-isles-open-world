@@ -2,7 +2,7 @@
 // Run: node tools/rules-check.mjs
 import { loadGame } from './load-game.mjs';
 
-const { createGame, createCreature, guardsOf, groupOf, NO_CONTROLS, PAIR_WINDOW, step, nextTarget, MOVES, KINDS, GLINT, GUARD, ROLL, blowIn, glinting, tempo, CYCLE, FIRST_NIGHT, FIRST_NIGHT_COINS, NIGHT, timeOfDay } = await loadGame();
+const { createGame, createCreature, guardsOf, groupOf, NO_CONTROLS, PAIR_WINDOW, step, nextTarget, MOVES, KINDS, GLINT, GUARD, ROLES, blowIn, glinting, tempo, CYCLE, FIRST_NIGHT, FIRST_NIGHT_COINS, NIGHT, timeOfDay } = await loadGame();
 let failed = 0;
 const check = (what, ok, got = '') => {
   if (!ok) failed += 1;
@@ -207,7 +207,7 @@ for (const [kind, moves] of Object.entries(MOVES)) {
   Object.assign(g.player, { x: 4950, y: 1330 });
   const from = g.player.x;
   press(g, { dodge: true, moveX: 1 });
-  check('a roll costs stamina', g.player.stamina === 100 - ROLL.cost, g.player.stamina);
+  check('a roll costs stamina', g.player.stamina === 100 - ROLES.voyager.roll.cost, g.player.stamina);
   for (let i = 0; i < 30; i++) press(g, {});
   check('and carries the way one walks', g.player.x - from > 90, Math.round(g.player.x - from));
   let rolls = 1;
