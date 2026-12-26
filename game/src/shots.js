@@ -1,0 +1,213 @@
+// Scenes for screenshots (?shot=dodge, parry, king, beacon, walk, sail, ember, temple, guard, keeper, night, dawn, won or wonlate): each sets a moment of a voyage, then plays it on
+// with the game's own step and controls, so what is photographed is the running game. Each returns where the
+// camera looks: yaw along the map (0 is east, a quarter turn is south), pitch down, zoom out.
+(() => {
+const Isles = (globalThis.Isles ??= {});
+const { announce, blowIn, createCreature, NO_CONTROLS, step, updateRoute } = Isles;
+const { FIRST_NIGHT } = Isles;
+
+function light(game, ids) {
+  for (const b of game.quests.beacons) b.lit = ids.includes(b.id);
+}
+function play(game, seconds, controls) {
+  for (let i = 0; i < seconds * 60; i++) step(game, { ...NO_CONTROLS, ...controls });
+}
+
+/** Plays on, `controls(game)` deciding each step, until `done(game)`; at most 12 seconds. */
+function playUntil(game, done, controls = () => ({})) {
+  for (let i = 0; i < 720 && !done(game); i++) step(game, { ...NO_CONTROLS, ...controls(game) });
+}
+const towards = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+
+const only = (game, keep) => (game.creatures = game.creatures.filter(keep));
+
+const SCENES = {
+  /** On the harbour road: a slime leaps, and the hero rolls through it. */
+  dodge(game) {
+    light(game, []);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 14 });
+    game.tasks.key = 'active';
+    game.quests.clock = 144;
+    game.quests.chosen = 'harbor';
+    game.taught = true;
+    const { player } = game;
+    Object.assign(player, { x: 2404, y: 1462, facing: 0 });
+    const slime = createCreature('slime', 2464, 1446, game.random);
+    slime.facing = Math.PI;
+    game.creatures = [slime];
+    playUntil(game, () => blowIn(slime) !== null && blowIn(slime) < 0.055);
+    step(game, { ...NO_CONTROLS, dodge: true, moveX: 0.25, moveY: 0.97 });
+    play(game, 0.23, {});
+    return { yaw: 0.38, pitch: 0.27, zoom: 1.35, shift: 0.03 };
+  },
+  /** A crab's claw meets the sword at the right moment. */
+  parry(game) {
+    light(game, ['harbor', 'moss']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 38 });
+    game.quests.clock = 302;
+    game.quests.chosen = 'shell';
+    game.taught = true;
+    const { player } = game;
+    const dock = game.world.dockById['sand-dock'];
+    Object.assign(game.boat, { x: dock.mooring.x - 10, y: dock.shore.y - 66, heading: 0.3 });
+    Object.assign(player, { x: dock.shore.x + 8, y: dock.shore.y + 14, health: 82 });
+    const crab = createCreature('crab', player.x - 26, player.y - 52, game.random);
+    game.creatures = [crab];
+    playUntil(game, () => player.parried > 0, () => ({ parry: blowIn(crab) !== null && blowIn(crab) < 0.1, aim: towards(player, crab) }));
+    play(game, 0.1, {});
+    return { yaw: 3.75, pitch: 0.24, zoom: 1.0, shift: 0.02 };
+  },
+  /** Dune Light: the King Crab's slam is parried, and the sword answers. */
+  king(game) {
+    light(game, ['harbor', 'moss', 'shell']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 46 });
+    Object.assign(game.boat, { x: 5590, y: 1330, heading: 2.6 });
+    game.quests.clock = 360;
+    game.quests.chosen = 'dune';
+    game.taught = true;
+    only(game, (c) => c.guards === 'dune');
+    const [king] = game.creatures;
+    const { player } = game;
+    Object.assign(player, { x: king.x - 88, y: king.y + 30, health: 68, stamina: 55 });
+    king.health = 13;
+    playUntil(game, () => player.parried > 0, () => ({ parry: blowIn(king) !== null && blowIn(king) < 0.1, aim: towards(player, king) }));
+    play(game, 1.15, {});
+    const aim = towards(player, king);
+    playUntil(game, () => !king.open, () => ({ attack: true, aim, moveX: Math.cos(aim), moveY: Math.sin(aim) }));
+    play(game, 0.32, { moveX: Math.cos(aim), moveY: Math.sin(aim) });
+    step(game, { ...NO_CONTROLS, attack: true, aim });
+    play(game, 0.15, {});
+    return { yaw: -0.45, pitch: 0.3, zoom: 1.25, shift: 0 };
+  },
+  /** Ash Light catches at night: its beams sweep under a dark sky, over the lava's glow. */
+  beacon(game) {
+    SCENES.ember(game, 1.7, FIRST_NIGHT + 90);
+    return { yaw: -1.12, pitch: -0.03, zoom: 1.72 };
+  },
+  /** On foot through Lantern Village in the morning, on the way to Harbor Light. */
+  walk(game) {
+    light(game, []);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 12 });
+    Object.assign(game.tasks, { key: 'active', parcel: 'active' });
+    game.player.bag.parcel = 1;
+    game.quests.clock = 144;
+    game.quests.chosen = 'harbor';
+    Object.assign(game.player, { x: 1700, y: 1484 });
+    play(game, 0.68, { moveX: 1, moveY: 0.13 });
+    return { yaw: -0.07, pitch: 0.21, zoom: 1.0, shift: 0.02 };
+  },
+  /** Under sail from Fernhollow to Sunspit, with the sun low over the sea. */
+  sail(game) {
+    light(game, ['harbor', 'fern', 'moss']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 38, boots: 1 });
+    Object.assign(game.tasks, { key: 'done', slimes: 'done', parcel: 'active', slimesBeaten: 3 });
+    game.player.bag.parcel = 1;
+    game.quests.clock = 540;
+    game.quests.chosen = 'shell';
+    Object.assign(game.boat, { x: 2700, y: 1560, heading: -0.05 });
+    Object.assign(game.player, { x: 2700, y: 1560, aboard: true });
+    play(game, 1.6, { moveX: 1, moveY: -0.05 });
+    return { yaw: 0.36, pitch: 0.17, zoom: 0.95, shift: 0.02 };
+  },
+  /** The Sun Temple, one brazier right and the hero on the way to the second. */
+  temple(game) {
+    light(game, ['harbor', 'moss', 'shell']);
+    Object.assign(game.player.bag, { oil: 1, bread: 3, coins: 34, parcel: 1 });
+    Object.assign(game.boat, { x: 3395, y: 1290, heading: 0.4 });
+    Object.assign(game.tasks, { key: 'done', slimes: 'active', slimesBeaten: 2, parcel: 'active' });
+    game.quests.clock = 288;
+    game.quests.chosen = 'fern';
+    const [first, second] = game.trials.order.map((sign) => game.trials.braziers.find((b) => b.sign === sign));
+    Object.assign(game.player, { x: first.x, y: first.y + 34 });
+    play(game, 0.01, { interact: true });
+    Object.assign(game.player, { x: second.x + 24, y: second.y + 84 });
+    play(game, 0.2, { moveX: -0.2, moveY: -1 });
+    return { yaw: -1.62, pitch: 0.13, zoom: 1.6, shift: 0.09 };
+  },
+  /** Dune Light: the King Crab, half beaten, and a swing on its way. */
+  guard(game) {
+    light(game, ['harbor', 'moss', 'shell']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 46 });
+    Object.assign(game.boat, { x: 3395, y: 1290, heading: 0.4 });
+    game.quests.clock = 360;
+    game.quests.chosen = 'dune';
+    only(game, (c) => c.guards === 'dune');
+    const [king] = game.creatures;
+    Object.assign(game.player, { x: king.x - 124, y: king.y + 24, health: 68 });
+    king.health = 6;
+    play(game, 0.3, {});
+    const aim = Math.atan2(king.y - game.player.y, king.x - game.player.x);
+    play(game, 0.02, { attack: true, aim });
+    play(game, 0.05, {});
+    return { yaw: -0.85, pitch: 0.17, zoom: 1.2, shift: -0.04 };
+  },
+  /** Lantern Village: the Keeper asks for the lost key. */
+  keeper(game) {
+    light(game, ['harbor']);
+    Object.assign(game.player.bag, { oil: 0, bread: 1, coins: 16, parcel: 1 });
+    game.tasks.parcel = 'active';
+    game.quests.clock = 86;
+    game.quests.chosen = 'moss';
+    Object.assign(game.player, { x: 1800, y: 1500 });
+    play(game, 0.1, { moveX: 0.8, moveY: 0.7 });
+    play(game, 0.01, { interact: true });
+    play(game, 0.5, {});
+    return { yaw: 0.12, pitch: 0.2, zoom: 1.05, shift: 0.08 };
+  },
+  /** Ash Light flares up with the Ember, at dusk. */
+  ember(game, seen = 0.75, clock = 598) {
+    light(game, ['harbor', 'fern', 'moss', 'shell', 'dune']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 88, wind: 1, heart: 1, boots: 1 });
+    Object.assign(game.tasks, { key: 'done', slimes: 'done', parcel: 'done', slimesBeaten: 4 });
+    Object.assign(game.boat, { x: 2480, y: 2530, heading: -0.4 });
+    Object.assign(game.player, { x: 2728, y: 3132, maxHealth: 140, health: 126 });
+    game.quests.clock = clock;
+    game.quests.chosen = 'ash';
+    game.loot.chests.find((c) => c.gives.heart).open = true;
+    play(game, 6.4, {});
+    play(game, 0.01, { interact: true });
+    play(game, seen, {});
+    if (seen !== 0.75) return {};
+    play(game, 0.38, { moveX: 0.1, moveY: 1 });
+    play(game, 0.05, { moveX: 0.4, moveY: -0.9 });
+    return { yaw: -1.12, pitch: 0.05, zoom: 1.5 };
+  },
+  won(game, clock = 576) {
+    light(game, ['harbor', 'fern', 'moss', 'shell', 'dune', 'ash']);
+    game.trials.braziers.find((b) => b.id === 'ember-west').lit = true;
+    game.trials.pairLeft = 3;
+    Object.assign(game.player, { x: 4360, y: 3124 });
+    game.quests.clock = clock;
+    play(game, 0.01, { interact: true });
+    play(game, 1, {});
+    return {};
+  },
+  /** The last beacon on the second night: a win all the same, without the First Night bonus. */
+  wonlate(game) {
+    return SCENES.won(game, FIRST_NIGHT + Isles.CYCLE + 100);
+  },
+  /** Lantern Village by night: lamps, windows and fireflies. */
+  night(game) {
+    const angle = SCENES.walk(game);
+    game.quests.clock = FIRST_NIGHT + 120;
+    return angle;
+  },
+  /** The same road as the sun comes back. */
+  dawn(game) {
+    const angle = SCENES.walk(game);
+    game.quests.clock = FIRST_NIGHT + 252 + 60;
+    return angle;
+  },
+};
+
+/** Stages the named scene on a fresh game and returns its camera; null when there is none by that name. */
+function stageShot(name, game) {
+  if (!(name in SCENES)) return null;
+  announce(game, '');
+  const angle = SCENES[name](game);
+  updateRoute(game);
+  return angle;
+}
+
+Object.assign(Isles, { stageShot });
+})();

@@ -1,0 +1,268 @@
+// Plays the running page with real key and mouse events in headless Chrome and checks what happens.
+// Pictures go to out/check/. Run: node tools/browser-check.mjs [play | combat | quests | sail | quality | ends] [port]
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { openBrowser } from './browser.mjs';
+
+const out = new URL('../out/check/', import.meta.url);
+mkdirSync(out, { recursive: true });
+const only = process.argv[2];
+const page = await openBrowser(Number(process.argv[3]) || 8081);
+const down = (code, key) => page.send('Input.dispatchKeyEvent', { type: 'keyDown', code, key });
+const up = (code, key) => page.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key });
+/** Waits until the game has seen the input: two frames, however long this computer takes to draw them. */
+const seen = () => page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))');
+const key = async (code, text, ms = 60) => {
+  await down(code, text);
+  await page.wait(ms);
+  await up(code, text);
+  await page.wait(100);
+  await seen();
+};
+const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+const click = async (x, y) => {
+  await mouse('mousePressed', x, y);
+  await page.wait(30);
+  await mouse('mouseReleased', x, y);
+  await seen();
+};
+const drag = async (x, y, dx, dy) => {
+  await mouse('mousePressed', x, y);
+  for (let i = 1; i <= 8; i++) await mouse('mouseMoved', x + (dx * i) / 8, y + (dy * i) / 8);
+  await mouse('mouseReleased', x + dx, y + dy);
+  await seen();
+};
+const keep = async (name) => writeFileSync(new URL(`${name}.jpg`, out), await page.picture(85));
+const peek = (what) => page.evaluate(`(({ game, look, screen, draws, quality, setting }) => (${what}))(Isles.peek())`);
+let failed = 0;
+const check = (what, ok, got) => {
+  if (!ok) failed += 1;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${JSON.stringify(got)}`);
+};
+const start = async (query) => {
+  await page.open(query);
+  for (let i = 0; i < 80 && (await page.evaluate('Boolean(globalThis.Isles?.peek)')) !== true; i++) await page.wait(100);
+  await page.wait(400);
+};
+const rate = () => page.evaluate('new Promise((done) => { let n = 0; const t = performance.now(); (function f() { n++; if (performance.now() - t > 2000) done(n / 2); else requestAnimationFrame(f); })(); })');
+
+const PARTS = {
+  async play() {
+    // Straight from the disk, as a double click opens it.
+    await start(`${new URL('../game/index.html', import.meta.url)}?seed=1`);
+    check('opens from disk on the title', (await peek('screen')) === 'title', await peek('screen'));
+    await key('Enter', 'Enter');
+    check('Enter starts', (await peek('screen')) === 'play', await peek('screen'));
+    const a = await peek('[game.player.x, game.player.y, look.yaw]');
+    await key('KeyW', 'w', 500);
+    const b = await peek('[game.player.x, game.player.y]');
+    const went = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    check('W walks the way the camera looks', Math.hypot(b[0] - a[0], b[1] - a[1]) > 40 && Math.abs(went - a[2]) < 0.35, [went, a[2]]);
+    await drag(640, 300, 300, 0);
+    const yaw = await peek('look.yaw');
+    check('a drag turns the camera', yaw - a[2] > 1, yaw - a[2]);
+    check('a drag is not a swing', (await peek('game.player.swing')) === 0, await peek('game.player.swing'));
+    const c = await peek('[game.player.x, game.player.y]');
+    await key('KeyD', 'd', 350);
+    const d = await peek('[game.player.x, game.player.y]');
+    const side = Math.atan2(d[1] - c[1], d[0] - c[0]);
+    check('D walks to the right of the turned camera', Math.cos(side - yaw - Math.PI / 2) > 0.8, [side, yaw]);
+    await page.evaluate("(({ game }) => { const p = game.player; game.creatures.push(Isles.createCreature('slime', p.x + 50, p.y, Math.random)); p.health = 50; })(Isles.peek())");
+    const foes = await peek('game.creatures.length');
+    await click(700, 380);
+    await keep('swing');
+    await page.wait(350);
+    await click(700, 380);
+    await page.wait(350);
+    await click(700, 380);
+    await page.wait(200);
+    check('clicks swing the sword and beat a slime', (await peek('game.creatures.length')) === foes - 1, [foes, await peek('game.creatures.length')]);
+    const health = await peek('game.player.health');
+    await key('KeyQ', 'q');
+    check('Q eats bread', (await peek('game.player.health')) > health && (await peek('game.player.bag.bread')) === 0, [health, await peek('game.player.health')]);
+    await key('KeyM', 'm');
+    check('M opens the map', (await peek('screen')) === 'map', await peek('screen'));
+    await keep('map');
+    const dune = await page.evaluate('[...Array(1)].map(() => { const h = 590, w = (h * 6000) / 4300; return [(1280 - w) / 2 + (5180 * w) / 6000, 66 + (1250 * h) / 4300]; })[0]');
+    await click(...dune);
+    check('a click on the map picks a beacon', (await peek('game.quests.chosen')) === 'dune', await peek('game.quests.chosen'));
+    await key('KeyM', 'm');
+    await key('Escape', 'Escape');
+    check('Esc pauses', (await peek('screen')) === 'paused', await peek('screen'));
+  },
+  async combat() {
+    await start('?seed=1');
+    await key('Enter', 'Enter');
+    const right = async (x, y) => {
+      await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 });
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', buttons: 0, clickCount: 1 });
+    };
+    /** Resolves in the page as soon as `what` holds, looked at once a frame. */
+    const until = (what) => page.evaluate(`new Promise((done) => { const t = performance.now(); (function look() { const { game } = Isles.peek(); if (${what}) done(true); else if (performance.now() - t > 9000) done(false); else requestAnimationFrame(look); })(); })`);
+    const face = (kind, more = '') => page.evaluate(`(({ game }) => { const p = game.player; Object.assign(p, { x: 4950, y: 1330, health: 100, stamina: 100 }); game.boat.x = 3395; const c = Isles.createCreature('${kind}', p.x + 58, p.y, Math.random); ${more} game.creatures = [c]; window.foe = c; })(Isles.peek())`);
+    const from = await peek('game.player.x');
+    await key('Space', ' ');
+    check('Space rolls and costs stamina', (await peek('game.player.stamina')) < 100 && (await peek('game.player.swing')) === 0 && (await peek('game.player.x')) !== from, await peek('game.player.stamina'));
+    // The press goes out when the glint shows, by way of Chrome's own input: as a quick player would.
+    for (const [kind, more] of [['crab', ''], ['king', '']]) {
+      let won = false;
+      for (let i = 0; i < 4 && !won; i++) {
+        await face(kind, more);
+        await until("window.foe.state === 'strike' || (window.foe.state === 'windup' && Isles.blowIn(window.foe) < 0.22)");
+        await right(640, 360);
+        won = await until("window.foe.state === 'dazed' || window.foe.state === 'rest'") && (await peek("window.foe.state")) === 'dazed';
+      }
+      await keep(`parry-${kind}`);
+      check(`right-click parries the ${kind}`, won && (await peek('game.player.health')) === 100, await peek('game.effects.words.map((w) => w.text)'));
+      await click(640, 360);
+      await seen();
+      check('and the sword answers with a critical hit', await peek("game.effects.words.some((w) => w.text.includes('CRITICAL'))"), await peek('game.effects.words.map((w) => w.text)'));
+      await keep(`critical-${kind}`);
+    }
+    await face('king', 'c.x = p.x + 170; c.turn = 1;');
+    await until("window.foe.state === 'windup' && Isles.glinting(window.foe)");
+    await keep('charge');
+    await page.evaluate('(({ game }) => { game.creatures = []; })(Isles.peek())');
+    const box = await peek('game.time');
+    await click(1120, 120);
+    check('a click on the minimap opens the full map', (await peek('screen')) === 'map', await peek('screen'));
+    await keep('map-full');
+    await click(1120, 120);
+    check('another click closes it, and play goes on', (await peek('screen')) === 'play' && (await peek('game.time')) > box, await peek('screen'));
+    await key('KeyM', 'm');
+    await key('Escape', 'Escape');
+    check('Esc closes the map too', (await peek('screen')) === 'play', await peek('screen'));
+  },
+  async quests() {
+    await start('?seed=3');
+    await key('Enter', 'Enter');
+    await page.evaluate("(({ game }) => { game.creatures.length = 0; Object.assign(game.player, { x: 1845, y: 1590 }); game.player.bag.coins = 20; })(Isles.peek())");
+    await seen();
+    await key('KeyE', 'e');
+    check('E talks to the Keeper', (await peek('game.dialog?.id')) === 'keeper', await peek('game.dialog?.who'));
+    await keep('talk');
+    await key('KeyE', 'e');
+    check('E takes the quest', (await peek('game.tasks.key')) === 'active' && !(await peek('Boolean(game.dialog)')), await peek('game.toast.text'));
+    await page.evaluate('(({ game }) => { Object.assign(game.player, { x: 2010, y: 1550 }); })(Isles.peek())');
+    await seen();
+    await key('KeyE', 'e');
+    await keep('shop');
+    const box = await page.evaluate('(({ game }) => Isles.dialogBox(game, { w: 1280, h: 720 }).options[1])(Isles.peek())');
+    await click(box.x + 60, box.y + 12);
+    check('a click on the second line buys bread, without a swing', (await peek('game.player.bag.bread')) === 2 && (await peek('game.player.swing')) === 0, await peek('game.toast.text'));
+    await key('Digit1', '1');
+    check('1 buys oil', (await peek('game.player.bag.oil')) === 1 && (await peek('game.player.bag.coins')) === 7, await peek('game.toast.text'));
+    const toBrazier = (n) => page.evaluate(`(({ game }) => { const b = game.trials.braziers.find((q) => q.sign === game.trials.order[${n}]); Object.assign(game.player, { x: b.x, y: b.y + 34 }); game.quests.chosen = 'fern'; })(Isles.peek())`);
+    for (const n of [0, 1, 2]) {
+      await toBrazier(n);
+      await seen();
+      await key('KeyE', 'e');
+    }
+    check('the right order of braziers lights Fern Light', await peek('game.quests.beacons.find((b) => b.id === "fern").lit'), await peek('game.toast.text'));
+    await page.wait(500);
+    await keep('sunbeam');
+    await page.evaluate("(({ game }) => { Object.assign(game.player, { x: 4000, y: 3124 }); game.quests.chosen = 'ember'; })(Isles.peek())");
+    await seen();
+    await key('KeyE', 'e');
+    await keep('pair');
+    check('the first of the pair burns and counts down', await peek('game.trials.pairLeft > 0'), await peek('game.target.need'));
+    await key('KeyM', 'm');
+    await keep('map-quests');
+  },
+  async sail() {
+    await start('?seed=1');
+    await key('Enter', 'Enter');
+    await page.wait(6000); // time to settle on what this computer can draw
+    console.log(`quality ${await peek('quality')}  frames per second by the harbour: ${await rate()}  draws ${JSON.stringify(await peek('[draws.calls, draws.triangles]'))}`);
+    // Walk to the dock's edge, then do the rest with keys alone.
+    await page.evaluate('(({ game }) => { const d = game.world.dockById["green-dock"]; Object.assign(game.player, { x: d.tip.x - 40, y: d.tip.y }); })(Isles.peek())');
+    await page.wait(500);
+    await keep('dock');
+    await key('KeyE', 'e');
+    check('E boards the boat', await peek('game.player.aboard'), await peek('game.toast.text'));
+    await down('KeyW', 'w');
+    await page.wait(2200);
+    await keep('sailing');
+    await page.wait(1200);
+    for (let i = 0; i < 12 && !(await peek('game.interaction?.kind === "land"')); i++) await page.wait(400);
+    await up('KeyW', 'w');
+    await page.wait(900);
+    await key('KeyE', 'e');
+    check('sails to the next island and E goes ashore', !(await peek('game.player.aboard')) && (await peek('game.world.nearestIsland(game.player.x, game.player.y).id')) === 'sand', await peek('game.toast.text'));
+    await page.wait(700);
+    await keep('ashore');
+    await page.evaluate("(({ game }) => { Object.assign(game.player, { x: 3590, y: 1470, bag: { ...game.player.bag, oil: 2 } }); })(Isles.peek())");
+    await page.wait(200);
+    await key('KeyE', 'e');
+    check('E lights Shell Light', await peek('game.quests.beacons.find((b) => b.id === "shell").lit'), await peek('game.toast.text'));
+    await page.wait(500);
+    await keep('lit');
+    await page.evaluate("(({ game }) => { Object.assign(game.player, { x: 2720, y: 3130 }); game.quests.clock = 600; })(Isles.peek())");
+    await page.wait(600);
+    await keep('dusk');
+    console.log(`quality ${await peek('quality')}  frames per second by the volcano at dusk: ${await rate()}  draws ${JSON.stringify(await peek('[draws.calls, draws.triangles]'))}`);
+  },
+  async quality() {
+    await start('?seed=1');
+    const box = (name) => page.evaluate(`(() => { const css = innerWidth / 1280; const b = Isles.qualityBoxes({ w: 1280, h: 720 }).find((q) => q.name === '${name}'); return [(b.x + b.w / 2) * css, (b.y + b.h / 2) * css]; })()`);
+    check('the game opens on Auto', (await peek('setting')) === 'auto' && (await peek('quality')) !== 'ultra', await peek('[setting, quality]'));
+    await click(...(await box('low')));
+    check('a click on Low draws at the lowest level and stays on the title', (await peek('quality')) === 4 && (await peek('screen')) === 'title', await peek('[quality, screen]'));
+    await click(...(await box('medium')));
+    check('Medium starts in the middle', (await peek('quality')) >= 2, await peek('quality'));
+    await click(...(await box('ultra')));
+    check('Ultra draws Ultra', (await peek('quality')) === 'ultra' && (await peek('screen')) === 'title', await peek('quality'));
+    await keep('title-ultra');
+    await start('?seed=1');
+    check('the choice is kept for the session', (await peek('setting')) === 'ultra' && (await peek('quality')) === 'ultra', await peek('setting'));
+    await key('Enter', 'Enter');
+    const points = (what) => page.evaluate(`new Promise((done) => { const t = performance.now(); let most = 0; (function look() { const { game, draws } = Isles.peek(); most = Math.max(most, draws.points - game.effects.particles.length); if (performance.now() - t > ${what}) done(most); else requestAnimationFrame(look); })(); })`);
+    await key('Space', ' ');
+    const dust = await points(2500);
+    check('a roll lands in dust', dust >= 20, dust);
+    await page.evaluate('(({ game }) => { const d = game.world.dockById["green-dock"]; Object.assign(game.player, { x: d.tip.x - 40, y: d.tip.y }); })(Isles.peek())');
+    await seen();
+    await key('KeyE', 'e');
+    await down('KeyW', 'w');
+    await page.wait(3000);
+    check('time has run forwards since the first frame', (await peek('game.time >= game.quests.clock')), await peek('[game.time, game.quests.clock]'));
+    const spray = await points(1500);
+    await keep('spray-ultra');
+    await up('KeyW', 'w');
+    check('the bow throws up spray', spray >= 15, spray);
+    check('Ultra stays Ultra, however slow', (await peek('quality')) === 'ultra', await peek('quality'));
+    await start('?seed=1');
+    await click(...(await box('auto')));
+    await page.wait(5000);
+    check('back on Auto, and never Ultra', (await peek('setting')) === 'auto' && typeof (await peek('quality')) === 'number', await peek('[setting, quality]'));
+  },
+  async ends() {
+    for (const [name, bonus] of [['won', true], ['wonlate', false]]) {
+      await start(`?shot=${name}&seed=1`);
+      check(`${name} screen`, (await peek('screen')) === 'over' && (await peek('game.over')) === 'won' && (await peek('game.quests.firstNight')) === bonus, await peek('[game.over, game.quests.firstNight]'));
+      await keep(name);
+    }
+    // Night falls and passes on the running page, and play goes on.
+    await start('?seed=1');
+    await key('Enter', 'Enter');
+    for (const [name, before, phase, day] of [['night', 647.5, 'Night', 1], ['old-deadline', 719.5, 'Night', 1], ['dawn', 899.5, 'Dawn', 2], ['next-day', 1019.5, 'Day', 2]]) {
+      await page.evaluate(`(({ game }) => { game.quests.clock = ${before}; game.toast.age = 9; })(Isles.peek())`);
+      await page.wait(1300);
+      const now = await peek('[screen, game.over, Isles.timeOfDay(game.quests.clock).phase, Isles.timeOfDay(game.quests.clock).day]');
+      check(`${name}: play goes on`, JSON.stringify(now) === JSON.stringify(['play', null, phase, day]), now);
+      await keep(name);
+    }
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 1, mobile: false });
+    await start('?shot=keeper&seed=1');
+    await keep('narrow');
+  },
+};
+
+try {
+  for (const [name, part] of Object.entries(PARTS)) if (!only || only === name) await part();
+  const outside = page.requests.filter((u) => !/^(http:\/\/localhost:|data:|blob:|about:|file:)/.test(u));
+  check('no request leaves the game', outside.length === 0, outside);
+  check('no page errors', page.problems.length === 0, [...new Set(page.problems)]);
+} finally {
+  await page.close();
+}
+process.exitCode = failed > 0 ? 1 : 0;

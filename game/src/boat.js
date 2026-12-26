@@ -1,0 +1,79 @@
+// The sailing boat: it turns towards where you steer, carries its speed, and stops at shores and reefs.
+(() => {
+const Isles = (globalThis.Isles ??= {});
+const TOP_SPEED = 330;
+const WIND_CHARM_SPEED = 430;
+const TURN_RATE = 2.9;
+const HULL = 30;
+
+function createBoat(x, y, heading) {
+  return { x, y, heading, speed: 0, sail: 0, wake: 0 };
+}
+
+const angleBetween = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+function hullFits(world, x, y) {
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    if (!world.isSea(x + Math.cos(a) * HULL, y + Math.sin(a) * HULL * 0.7)) return false;
+  }
+  return !world.docks.some((d) => world.dockAt(x, y) === d);
+}
+
+/** Sails for one step. Returns how hard the boat struck something (0 when it did not). */
+function stepBoat(boat, world, controls, dt, hasWindCharm) {
+  const push = Math.hypot(controls.moveX, controls.moveY);
+  const top = hasWindCharm ? WIND_CHARM_SPEED : TOP_SPEED;
+  if (push > 0.05) {
+    const turn = angleBetween(boat.heading, Math.atan2(controls.moveY, controls.moveX));
+    boat.heading += Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, turn));
+    const wanted = top * Math.max(0.15, Math.cos(turn));
+    boat.speed += (wanted - boat.speed) * Math.min(1, dt * 1.8);
+  } else {
+    boat.speed *= Math.max(0, 1 - dt * 1.3);
+  }
+  boat.sail += ((push > 0.05 ? 1 : 0.35) - boat.sail) * Math.min(1, dt * 4);
+
+  const dx = Math.cos(boat.heading) * boat.speed * dt;
+  const dy = Math.sin(boat.heading) * boat.speed * dt;
+  const fits = hullFits(world, boat.x + dx, boat.y + dy);
+  const reef = world.reefs.find((r) => Math.hypot(r.x - boat.x - dx, r.y - boat.y - dy) < r.r + HULL);
+  if (fits && !reef) {
+    boat.x += dx;
+    boat.y += dy;
+    return 0;
+  }
+  const impact = boat.speed;
+  if (reef) {
+    const away = Math.atan2(boat.y - reef.y, boat.x - reef.x);
+    const x = boat.x + Math.cos(away) * 6;
+    const y = boat.y + Math.sin(away) * 6;
+    if (hullFits(world, x, y)) Object.assign(boat, { x, y });
+  } else if (hullFits(world, boat.x + dx, boat.y)) boat.x += dx * 0.6;
+  else if (hullFits(world, boat.x, boat.y + dy)) boat.y += dy * 0.6;
+  else if (!hullFits(world, boat.x, boat.y)) {
+    // Never wedged: drift off the shore it is touching.
+    const island = world.nearestIsland(boat.x, boat.y);
+    const out = Math.atan2(boat.y - island.y, boat.x - island.x);
+    boat.x += Math.cos(out) * 2;
+    boat.y += Math.sin(out) * 2;
+  }
+  boat.speed *= 0.55;
+  return reef ? impact : 0;
+}
+
+/** The nearest dry spot a sailor could step onto, or null out at sea. */
+function landingSpot(world, boat) {
+  for (let r = 36; r <= 130; r += 12) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const x = boat.x + Math.cos(a) * r;
+      const y = boat.y + Math.sin(a) * r;
+      if (world.isWalkable(x, y) && !world.isBlocked(x, y, 15) && !world.inLava(x, y)) return { x, y };
+    }
+  }
+  return null;
+}
+
+Object.assign(Isles, { createBoat, stepBoat, landingSpot });
+})();
