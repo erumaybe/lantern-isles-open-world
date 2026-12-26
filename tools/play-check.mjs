@@ -1,10 +1,10 @@
 // Plays the whole game in Node without a browser: a bot follows the golden trail with the same controls
 // a player has, and must light all seven beacons, by day or by night. Its time is measured, never judged. It reads the temple's signs as a player would.
-// Run: node tools/play-check.mjs [--quests] [--skill] [--night] [seed ...]   (--quests: also do every side quest on the way;
-// --skill: parry blows and roll through charges instead of only swinging; --night: set out as the first night falls)
+// Run: node tools/play-check.mjs [--quests] [--skill] [--night] [--storm] [seed ...]   (--quests: also do every side quest on the way;
+// --skill: parry blows and roll through charges instead of only swinging; --night: set out as the first night falls; --storm: under a storm that never ends)
 import { loadGame } from './load-game.mjs';
 
-const { createGame, NO_CONTROLS, step, STEP, FIRST_NIGHT, FIRST_NIGHT_COINS, timeOfDay, KINDS, MOVES, blowIn, litCount, groupOf, litIn, FOLK, questLines } = await loadGame();
+const { createGame, NO_CONTROLS, step, STEP, FIRST_NIGHT, FIRST_NIGHT_COINS, timeOfDay, KINDS, MOVES, HERALD, FLARE, blowIn, litCount, groupOf, litIn, FOLK, questLines } = await loadGame();
 
 /** Where the bot wants to go beyond what the trail says, or null. */
 function errand(game, quests) {
@@ -29,16 +29,33 @@ function errand(game, quests) {
   return null;
 }
 
+/** The Storm Herald as a player fights it: out of the lightning's rings, a flare at the shroud, and the sword in between. */
+function fightHerald(game, h, controls, skill) {
+  const { player } = game;
+  const aim = Math.atan2(h.y - player.y, h.x - player.x);
+  const gap = Math.hypot(h.x - player.x, h.y - player.y);
+  Object.assign(controls, { interact: false, aim, attack: gap < 78 + HERALD.radius && !h.shroud, moveX: gap > 60 ? Math.cos(aim) : 0, moveY: gap > 60 ? Math.sin(aim) : 0 });
+  if (h.shroud && gap < 230) controls.flare = game.light.charge >= FLARE.cost;
+  const bolt = h.bolts.find((b) => !b.fallen && b.age > 0.25 && Math.hypot(b.x - player.x, b.y - player.y) < 76);
+  if (bolt) {
+    const away = Math.hypot(player.x - bolt.x, player.y - bolt.y) < 6 ? aim : Math.atan2(player.y - bolt.y, player.x - bolt.x);
+    Object.assign(controls, { moveX: Math.cos(away), moveY: Math.sin(away), dodge: bolt.age > 0.8 });
+  }
+  if (skill && h.state === 'strike' && gap < 120) Object.assign(controls, { parry: true, attack: false });
+}
+
 const STUCK = 2 * 60 * 60; // game seconds after which a bot that never wins is given up: a stop for this program, not a rule of the game
 
-function play(seed, quests, skill, night) {
-  const game = createGame(seed);
+function play(seed, quests, skill, night, storm) {
+  const game = createGame(seed, { finale: true });
+  if (storm) game.weather.held = 'storm';
   if (night) game.quests.clock = FIRST_NIGHT;
   const from = game.quests.clock;
   let lit = 0;
   let faints = 0;
   let lowest = 100;
-  const moves = { parries: 0, dodges: 0 };
+  const moves = { parries: 0, dodges: 0, flares: 0 };
+  let fight = null; // when the Storm Herald came, and how long it lasted
   for (let i = 0; i < 60 * STUCK && !game.over; i++) {
     const { player, boat, interaction } = game;
     const goal = errand(game, quests);
@@ -78,6 +95,14 @@ function play(seed, quests, skill, night) {
         else controls.attack = Boolean(foe) && blowIn(threat) > 0.4;
       }
     }
+    const herald = game.herald;
+    if (herald && fight === null) fight = { from: game.quests.clock, took: null };
+    if (!herald && fight && fight.took === null) fight.took = game.quests.clock - fight.from;
+    if (herald && !player.aboard) fightHerald(game, herald, controls, skill);
+    // The lantern is flared at whatever comes in out of the dark, as long as there is light to spare.
+    const hunter = game.light.hunters.find((h) => Math.hypot(h.x - player.x, h.y - player.y) < 95);
+    if (hunter && !herald && game.light.charge > FLARE.cost + 10) controls.flare = true;
+    if (controls.flare && game.light.rest === 0) moves.flares += 1;
     controls.eat = player.health < 50;
     const [parried, rolled] = [player.parried, player.roll];
     step(game, controls, STEP);
@@ -92,8 +117,8 @@ function play(seed, quests, skill, night) {
   }
   const { tasks } = game;
   const undone = quests ? ['key', 'slimes', 'parcel'].filter((t) => tasks[t] !== 'done') : [];
-  const ok = game.over === 'won' && undone.length === 0 && game.quests.firstNight === !night;
-  console.log(`seed ${seed}${quests ? ' with side quests' : ''}: ${ok ? 'WON' : 'FAIL'} in ${(game.quests.clock - from).toFixed(0)} s, by ${timeOfDay(game.quests.clock).phase.toLowerCase()}${game.quests.firstNight ? ` with the First Night bonus (+${FIRST_NIGHT_COINS})` : ''}, faints ${faints}, lowest health ${lowest}${skill ? `, parries ${moves.parries}, rolls ${moves.dodges}` : ''}`);
+  const ok = game.over === 'won' && undone.length === 0 && game.quests.firstNight === !night && game.heraldBeaten;
+  console.log(`seed ${seed}${quests ? ' with side quests' : ''}: ${ok ? 'WON' : 'FAIL'} in ${(game.quests.clock - from).toFixed(0)} s, by ${timeOfDay(game.quests.clock).phase.toLowerCase()}${game.quests.firstNight ? ` with the First Night bonus (+${FIRST_NIGHT_COINS})` : ''}, faints ${faints}, lowest health ${lowest}${skill ? `, parries ${moves.parries}, rolls ${moves.dodges}` : ''}, Herald beaten in ${fight?.took?.toFixed(0)} s, flares ${moves.flares}`);
   if (!ok) {
     console.log(game.over ?? 'ran out', undone, Math.round(game.player.x), Math.round(game.player.y), game.player.aboard, game.target, questLines(game), game.route?.legs.map((l) => [l.mode, l.points.length]));
     process.exitCode = 1;
@@ -102,4 +127,4 @@ function play(seed, quests, skill, night) {
 const args = process.argv.slice(2);
 const quests = args.includes('--quests');
 const seeds = args.filter((a) => !a.startsWith('--')).map(Number);
-for (const seed of seeds.length > 0 ? seeds : [1, 2, 3]) play(seed, quests, args.includes('--skill'), args.includes('--night'));
+for (const seed of seeds.length > 0 ? seeds : [1, 2, 3]) play(seed, quests, args.includes('--skill'), args.includes('--night'), args.includes('--storm'));

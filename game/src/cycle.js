@@ -20,7 +20,13 @@ function timeOfDay(clock) {
   const phase = PHASES.findLast(({ from }) => second >= from);
   return { phase: phase.name, day: 1 + Math.floor((clock + CYCLE - DAWN.from) / CYCLE), second, into: (second - phase.from) / phase.lasts };
 }
+/** How much of the daylight is gone, 0 to 1: the look of the sky (sky.js) and the hunters in the dark (night.js) both go by it. */
+function nightfall(clock) {
+  const { second } = timeOfDay(clock);
+  const back = Math.max(0, Math.min(1, (second - 900) / 100));
+  return Math.max(0, Math.min(1, (second - 432) / 216)) * (1 - back * back * (3 - 2 * back));
+}
 const isNight = (clock) => timeOfDay(clock).phase === 'Night';
 
-Object.assign(Isles, { CYCLE, FIRST_NIGHT, timeOfDay, isNight });
+Object.assign(Isles, { CYCLE, FIRST_NIGHT, timeOfDay, nightfall, isNight });
 })();

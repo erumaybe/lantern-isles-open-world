@@ -2,7 +2,7 @@
 // player should head for next, and what pressing E would do where they stand. What each beacon asks is trials.js.
 (() => {
 const Isles = (globalThis.Isles ??= {});
-const { landingSpot } = Isles;
+const { cast, landingSpot, spotNear } = Isles;
 const { openChest } = Isles;
 const { FOLK, guardsOf, lightBeacon, lightBrazier, SIGN_NAMES, talkTo, trialOf } = Isles;
 
@@ -85,6 +85,8 @@ function interactionFor(game) {
       return 'Set sail! Steer with WASD';
     },
   });
+  const spot = spotNear(game);
+  if (spot) offer(spot.x, spot.y, 62, { label: 'Cast a line', z: 70, kind: 'fish', act: () => cast(game, spot) });
   for (const f of FOLK) {
     offer(f.x, f.y, f.reach, {
       label: f.id === 'merchant' ? 'Trade' : `Talk to ${f.who.replace('The ', 'the ')}`, z: f.z, kind: 'talk', person: f.id,

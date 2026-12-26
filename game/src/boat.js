@@ -5,6 +5,7 @@ const TOP_SPEED = 330;
 const WIND_CHARM_SPEED = 430;
 const TURN_RATE = 2.9;
 const HULL = 30;
+const HULL_SPEED = 0.16; // what each step of the Swift Hull adds
 
 function createBoat(x, y, heading) {
   return { x, y, heading, speed: 0, sail: 0, wake: 0 };
@@ -20,10 +21,13 @@ function hullFits(world, x, y) {
   return !world.docks.some((d) => world.dockAt(x, y) === d);
 }
 
-/** Sails for one step. Returns how hard the boat struck something (0 when it did not). */
-function stepBoat(boat, world, controls, dt, hasWindCharm) {
+/**
+ * Sails for one step: `hull` is how many steps of the Swift Hull it has, `wind` a storm's push (weather.js). Returns how hard
+ * the boat struck something (0 when it did not).
+ */
+function stepBoat(boat, world, controls, dt, hasWindCharm, hull = 0, wind = { x: 0, y: 0, pace: 1 }) {
   const push = Math.hypot(controls.moveX, controls.moveY);
-  const top = hasWindCharm ? WIND_CHARM_SPEED : TOP_SPEED;
+  const top = (hasWindCharm ? WIND_CHARM_SPEED : TOP_SPEED) * (1 + HULL_SPEED * hull) * wind.pace;
   if (push > 0.05) {
     const turn = angleBetween(boat.heading, Math.atan2(controls.moveY, controls.moveX));
     boat.heading += Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, turn));
@@ -34,6 +38,12 @@ function stepBoat(boat, world, controls, dt, hasWindCharm) {
   }
   boat.sail += ((push > 0.05 ? 1 : 0.35) - boat.sail) * Math.min(1, dt * 4);
 
+  // The wind only pushes a boat out at sea: never ashore, and not while it lies still.
+  const drift = Math.min(1, boat.speed / 120) * dt;
+  if (drift > 0 && (wind.x || wind.y) && hullFits(world, boat.x + wind.x * 0.6, boat.y + wind.y * 0.6) && !world.reefs.some((r) => Math.hypot(r.x - boat.x, r.y - boat.y) < r.r + HULL + 40)) {
+    boat.x += wind.x * drift;
+    boat.y += wind.y * drift;
+  }
   const dx = Math.cos(boat.heading) * boat.speed * dt;
   const dy = Math.sin(boat.heading) * boat.speed * dt;
   const fits = hullFits(world, boat.x + dx, boat.y + dy);

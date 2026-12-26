@@ -9,7 +9,11 @@ const TAU = Math.PI * 2;
 
 function drawHud(ctx, game, view, project, yaw) {
   drawTask(ctx, game);
+  drawDark(ctx, game, view);
   drawTimeOfDay(ctx, game, view);
+  drawLantern(ctx, game, view);
+  if (game.herald) drawHerald(ctx, game, view);
+  if (game.fishing) drawFishing(ctx, game, view);
   drawHealth(ctx, game, view);
   drawBag(ctx, game, view);
   drawKeys(ctx, game, view);
@@ -116,14 +120,161 @@ function drawDialog(ctx, game, view) {
   write(ctx, 'Press the key or click · walk away to leave', x + 18, y + h - 12, 13, { color: '#cfc8e6' });
 }
 
+/** Where the middle column of panels lies: between the task and the map. */
+const middleOf = (view, w) => 338 + Math.max(0, (view.w - 338 - 310 - w) / 2);
+
+const LIGHT_STATES = {
+  day: ['Daylight', '#ffe9a8', '#ffd75e'], safe: ['Safe in the beacon light', '#b6f59a', '#8fe07a'],
+  lantern: ['Your lantern holds the dark', '#ffd98a', '#ffb52e'], low: ['Guttering! Find light', '#ff9a8a', '#ff5563'],
+};
+/** The Great Lantern: how full it is, how far it reaches, and whether the dark is near. */
+function drawLantern(ctx, game, view) {
+  const { light, player, time } = game;
+  const w = 250;
+  const [x, y] = [middleOf(view, w), 64];
+  const [text, ink, fill] = light.state === 'safe' && Math.hypot(player.x - Isles.VILLAGE.x, player.y - Isles.VILLAGE.y) < Isles.VILLAGE.r ? ['Safe in the lamplight', '#b6f59a', '#8fe07a'] : LIGHT_STATES[light.state];
+  const alarm = light.state === 'low' && Math.sin(time * 9) > 0;
+  panel(ctx, x, y, w, 54, { edge: alarm ? '#ff6a5a' : light.state === 'lantern' ? '#ffb52e' : undefined });
+  lantern(ctx, x + 25, y + 29, 30 * (0.8 + 0.2 * (light.charge / 100)), light.charge > 4);
+  writeIn(ctx, text, x + 48, y + 21, 14.5, w - 62, { color: ink, weight: 800 });
+  const bar = w - 116;
+  ctx.beginPath();
+  ctx.roundRect(x + 48, y + 30, bar, 13, 6.5);
+  ctx.fillStyle = '#3b3558';
+  ctx.fill();
+  if (light.charge > 3) {
+    ctx.beginPath();
+    ctx.roundRect(x + 48, y + 30, Math.max(13, (bar * light.charge) / 100), 13, 6.5);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  const cost = player.bag.lens > 0 ? Isles.FLARE.lensCost : Isles.FLARE.cost;
+  ctx.fillStyle = 'rgba(28, 22, 46, 0.75)';
+  for (let at = cost; at < 100; at += cost) ctx.fillRect(x + 48 + (bar * at) / 100 - 1, y + 30, 2, 13);
+  write(ctx, `${Math.round(light.radius / 10)} m`, x + w - 12, y + 41, 14, { align: 'right', weight: 800, color: '#ffe9a8' });
+  if (light.dark > 0.5 && !game.fishing) {
+    keyCap(ctx, x + w + 8, y + 15, 'R', 24, 28, light.charge >= cost || player.bag.oil > 0);
+    write(ctx, light.charge >= cost ? 'Flare' : player.bag.oil > 0 ? 'Burn oil' : 'Too low', x + w + 42, y + 33, 14.5, { color: light.charge >= cost ? '#ffe9a8' : '#ff9a8a', weight: 800 });
+  }
+}
+
+let shadow = null;
+/** The dark closes in from the edges of the picture as the lantern burns down. */
+function drawDark(ctx, game, view) {
+  const { light } = game;
+  if (light.dark < 0.5 || light.state === 'safe') return;
+  const much = 0.25 + 0.6 * (1 - light.charge / 100);
+  if (!shadow || shadow.w !== view.w || shadow.h !== view.h) {
+    const g = ctx.createRadialGradient(view.w / 2, view.h * 0.56, view.h * 0.42, view.w / 2, view.h * 0.56, view.w * 0.62);
+    g.addColorStop(0, 'rgba(14, 6, 34, 0)');
+    g.addColorStop(1, 'rgba(14, 6, 34, 0.92)');
+    shadow = { g, w: view.w, h: view.h };
+  }
+  ctx.globalAlpha = much;
+  ctx.fillStyle = shadow.g;
+  ctx.fillRect(0, 0, view.w, view.h);
+  ctx.globalAlpha = 1;
+}
+
+/** The Storm Herald's strength in three parts, and what to do about it now. */
+function drawHerald(ctx, game, view) {
+  const h = game.herald;
+  const { HERALD } = Isles;
+  const w = Math.min(460, view.w - 700);
+  const [x, y] = [middleOf(view, w), 126];
+  panel(ctx, x - 12, y, w + 24, 70, { fill: 'rgba(16, 20, 42, 0.92)', edge: h.shroud ? '#a98cff' : '#8fd0ff' });
+  write(ctx, 'THE STORM HERALD', x, y + 22, 17, { color: '#cfe6ff', weight: 900 });
+  write(ctx, `Phase ${h.phase} of 3`, x + w, y + 22, 14, { align: 'right', color: '#9fb6da', weight: 800 });
+  ctx.beginPath();
+  ctx.roundRect(x, y + 30, w, 14, 7);
+  ctx.fillStyle = '#26304e';
+  ctx.fill();
+  if (h.health > 0) {
+    ctx.beginPath();
+    ctx.roundRect(x, y + 30, Math.max(14, (w * h.health) / HERALD.health), 14, 7);
+    ctx.fillStyle = h.shroud ? '#7f62d8' : h.hurtFor > 0.15 ? '#ffffff' : '#6fc2ff';
+    ctx.fill();
+  }
+  ctx.fillStyle = '#10142a';
+  for (const k of [1 / 3, 2 / 3]) ctx.fillRect(x + w * k - 1.5, y + 30, 3, 14);
+  const bolts = h.bolts.some((b) => !b.fallen);
+  const [text, color] = h.shroud ? ['Shrouded in the dark: flare your lantern close by (R)', '#d3bfff'] : h.state === 'dazed' ? ['Reeling: strike now!', '#9ff08a'] : h.state === 'windup' ? ['Staff sweep: parry on the glint, or roll', '#ffd98a'] : bolts ? ['Lightning! Get out of the rings', '#ffb98a'] : ['Close in and strike', '#cfe6ff'];
+  writeIn(ctx, text, x, y + 62, 14.5, w, { color, weight: 800 });
+}
+
+/** Fishing: what the line is doing, and the marker to stop inside the green. */
+function drawFishing(ctx, game, view) {
+  const f = game.fishing;
+  const w = 430;
+  const [x, y] = [view.w - w - 16, 258]; // under the map, clear of the hero and the float
+  const fish = Isles.FISH[f.fish];
+  panel(ctx, x, y, w, 138, { fill: 'rgba(20, 38, 62, 0.94)', edge: f.state === 'bite' ? GOLD : '#8fd6e6' });
+  write(ctx, f.spot.name, x + 18, y + 27, 17, { color: '#bfeef6', weight: 800 });
+  if (f.state !== 'reel') {
+    const bite = f.state === 'bite';
+    write(ctx, bite ? 'A BITE!' : 'Waiting for a bite...', x + w / 2, y + 74, bite ? 34 : 21, { align: 'center', color: bite ? GOLD : '#ffffff', weight: 900 });
+    keyCap(ctx, x + w / 2 - 78, y + 96, 'E', 24, 28, bite);
+    write(ctx, bite ? 'Hook it now!' : 'when the float dips', x + w / 2 - 42, y + 113, 15.5, { color: '#e6f6fa' });
+    return;
+  }
+  write(ctx, fish.name, x + w - 18, y + 27, 17, { align: 'right', color: fish.color, weight: 800 });
+  const [bx, by, bw] = [x + 70, y + 46, w - 88];
+  drawFish(ctx, x + 38, y + 62, 1.25, fish);
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, 30, 10);
+  ctx.fillStyle = '#12243c';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(bx + bw * f.zone, by + 3, bw * fish.zone, 24, 8);
+  ctx.fillStyle = '#5fce6b';
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(bx + bw * f.mark - 3.5, by - 5, 7, 40, 3.5);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  keyCap(ctx, x + 18, y + 98, 'E', 24, 28, true);
+  write(ctx, 'Reel in the green!', x + 54, y + 115, 15.5, { color: '#e6f6fa' });
+  for (let i = 0; i < fish.pulls; i++) {
+    ctx.beginPath();
+    ctx.arc(x + w - 112 + i * 20, y + 110, 7, 0, TAU);
+    ctx.fillStyle = i < f.pulls ? '#5fce6b' : 'rgba(255, 255, 255, 0.16)';
+    ctx.fill();
+  }
+  write(ctx, '✕'.repeat(f.misses), x + w - 16, y + 116, 17, { align: 'right', color: '#ff7a6a', weight: 900 });
+}
+
+function drawFish(ctx, x, y, s, { color, fin }) {
+  ctx.fillStyle = fin;
+  ctx.beginPath();
+  ctx.moveTo(x - 9 * s, y);
+  ctx.lineTo(x - 18 * s, y - 8 * s);
+  ctx.lineTo(x - 18 * s, y + 8 * s);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x, y - 6 * s, 6 * s, 5 * s, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 13 * s, 7.5 * s, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.arc(x + 7 * s, y - 1.5 * s, 1.7 * s, 0, TAU);
+  ctx.fill();
+}
+
 /** The time of day: a sun or moon, what the hour is called, and which day it is. */
 function drawTimeOfDay(ctx, game, view) {
   const { phase, day } = timeOfDay(game.quests.clock);
-  const w = 176;
-  const x = 338 + Math.max(0, (view.w - 338 - 310 - w) / 2);
+  const sky = { clear: '', rain: 'Rain', fog: 'Fog', storm: 'Storm' }[game.weather.kind];
+  const w = 250;
+  const x = middleOf(view, w);
   panel(ctx, x, 16, w, 42);
   skyIcon(ctx, x + 25, 37, phase);
-  write(ctx, phase, x + 48, 43, 17, { weight: 800 });
+  write(ctx, sky ? `${phase} · ${sky}` : phase, x + 48, 43, 17, { weight: 800, color: sky === 'Storm' ? '#a9d4ff' : '#ffffff' });
   write(ctx, `Day ${day}`, x + w - 14, 43, 15, { align: 'right', color: '#cfc8e6' });
 }
 
@@ -212,7 +363,7 @@ function drawStamina(ctx, player, y) {
 
 const SLOTS = [['oil', 'Oil'], ['bread', 'Bread'], ['coins', 'Coins'], ['wind', 'Wind'], ['heart', 'Ember']];
 /** Shown in the bag only while they are there. */
-const EXTRAS = [['key', 'Key'], ['flint', 'Flint'], ['parcel', 'Parcel'], ['boots', 'Boots'], ['blade', 'Blade'], ['shells', 'Shells']];
+const EXTRAS = [['key', 'Key'], ['flint', 'Flint'], ['parcel', 'Parcel'], ['boots', 'Boots'], ['blade', 'Blade'], ['shells', 'Shells'], ['fish', 'Fish'], ['wood', 'Wood'], ['glimmer', 'Glimmer'], ['cargo', 'Cargo'], ['hull', 'Hull'], ['lamp', 'Lantern'], ['lens', 'Lens']];
 
 function drawBag(ctx, game, view) {
   const { bag } = game.player;
@@ -231,9 +382,9 @@ function drawBag(ctx, game, view) {
     ctx.fill();
     ctx.globalAlpha = has ? 1 : 0.35;
     drawItem(ctx, item, sx + size / 2, y + 28);
-    write(ctx, name, sx + size / 2, y + 61, 12, { align: 'center', color: '#e6dff7' });
+    write(ctx, name, sx + size / 2, y + 61, Math.min(12, size * 0.23), { align: 'center', color: '#e6dff7' });
     ctx.globalAlpha = 1;
-    if (['oil', 'bread', 'coins', 'shells'].includes(item)) write(ctx, String(bag[item]), sx + size - 5, y + 23, 16, { align: 'right', weight: 800 });
+    if (['oil', 'bread', 'coins', 'shells', 'fish', 'wood', 'glimmer', 'hull', 'lamp'].includes(item)) write(ctx, String(bag[item]), sx + size - 5, y + 23, 16, { align: 'right', weight: 800 });
     if (item === 'bread') keyCap(ctx, sx + 3, y + 9, 'Q', 17, 17, true);
   });
 }
@@ -307,6 +458,23 @@ function drawItem(ctx, item, x, y) {
   } else if (item === 'shells') {
     for (let i = -2; i <= 2; i++) fill(i % 2 ? '#fff3ff' : '#bfe6ff', () => ctx.ellipse(x + Math.sin(i * 0.42) * 9, y + 8 - Math.cos(i * 0.42) * 10, 3.6, 10, i * 0.42, 0, TAU));
     fill('#e9b8e8', () => ctx.roundRect(x - 6, y + 7, 12, 6, 3));
+  } else if (item === 'fish') drawFish(ctx, x + 2, y + 1, 1.05, { color: '#cfe3ee', fin: '#8fb2c6' });
+  else if (item === 'wood') {
+    for (const [dy, tint] of [[-6, '#a87448'], [2, '#c08a58'], [10, '#96653c']]) fill(tint, () => ctx.roundRect(x - 15, y + dy - 3, 30, 6.4, 3));
+  } else if (item === 'glimmer') {
+    fill('rgba(169, 140, 255, 0.35)', () => ctx.arc(x, y + 1, 14, 0, TAU));
+    fill('#d9c8ff', () => ctx.moveTo(x, y - 14) ?? ctx.lineTo(x + 5, y - 3) ?? ctx.lineTo(x + 13, y + 1) ?? ctx.lineTo(x + 5, y + 5) ?? ctx.lineTo(x, y + 16) ?? ctx.lineTo(x - 5, y + 5) ?? ctx.lineTo(x - 13, y + 1) ?? ctx.lineTo(x - 5, y - 3));
+  } else if (item === 'cargo') {
+    fill('#c08a50', () => ctx.roundRect(x - 13, y - 9, 26, 22, 3));
+    fill('#8a5a34', () => ctx.rect(x - 13, y - 1, 26, 5));
+  } else if (item === 'hull') {
+    fill('#cf5546', () => ctx.moveTo(x - 15, y + 3) ?? ctx.lineTo(x + 15, y + 3) ?? ctx.lineTo(x + 9, y + 12) ?? ctx.lineTo(x - 9, y + 12));
+    fill('#fff3d6', () => ctx.moveTo(x, y - 14) ?? ctx.lineTo(x + 11, y) ?? ctx.lineTo(x, y));
+  } else if (item === 'lamp') lantern(ctx, x, y + 1, 26, true);
+  else if (item === 'lens') {
+    fill('#d9a441', () => ctx.arc(x, y, 13, 0, TAU));
+    fill('#aee6ff', () => ctx.arc(x, y, 10, 0, TAU));
+    fill('#ffffff', () => ctx.ellipse(x - 3, y - 4, 4, 2.4, -0.6, 0, TAU));
   } else heart(ctx, x, y + 2, 19, '#ff7a2c');
 }
 
@@ -319,7 +487,7 @@ function drawKeys(ctx, game, view) {
     write(ctx, 'Controls', view.w - 90, view.h - 29, 14.5);
     return;
   }
-  const keys = game.player.aboard ? [['WASD', 'Steer'], ['Drag', 'Look'], ['E', 'Go ashore'], ['H', 'Hide this']] : [['WASD', 'Walk'], ['Drag', 'Look'], ['Click', 'Attack'], ['Space', 'Dodge (i-frames)'], ['Right-click', 'Parry (time it!)'], ['E', 'Interact'], ['H', 'Hide this list']];
+  const keys = game.player.aboard ? [['WASD', 'Steer'], ['Drag', 'Look'], ['R', 'Flare'], ['E', 'Go ashore'], ['H', 'Hide this']] : [['WASD', 'Walk'], ['Drag', 'Look'], ['Click', 'Attack'], ['Space', 'Dodge (i-frames)'], ['Right-click', 'Parry (time it!)'], ['R', 'Flare lantern'], ['E', 'Interact'], ['N / B', 'Sound / music'], ['H', 'Hide this list']];
   const h = keys.length * 27 + 14;
   const [cap, w] = game.player.aboard ? [54, 176] : [88, 254];
   const x = view.w - w - 16;
@@ -342,6 +510,7 @@ function drawToast(ctx, game, view) {
 /** An arrow towards a target the camera does not see: ahead is up, behind is down. */
 function drawPointer(ctx, game, view, project, yaw) {
   const { target, player } = game;
+  if (game.dialog) return; // it would lie over the words
   const p = project(target.x, target.y, game.world.footingAt(target.x, target.y) + 60);
   if (!p.behind && p.x > 40 && p.x < view.w - 40) return;
   const a = Math.atan2(target.y - player.y, target.x - player.x) - yaw - Math.PI / 2;

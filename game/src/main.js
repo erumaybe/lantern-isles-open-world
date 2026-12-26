@@ -2,7 +2,7 @@
 // canvas, the HUD on another above it. The game is on one of five screens: title, play, map, paused or over.
 //
 // ?seed=N fixes the creatures. ?quality=auto|low|medium|high|ultra chooses the graphics for this visit, in place of the title's buttons.
-// ?shot=title|dodge|parry|king|beacon|walk|sail|ember|temple|guard|keeper|won|wonlate|night|dawn paints one staged moment and then sets
+// ?shot=title|dodge|parry|king|beacon|walk|sail|ember|temple|guard|keeper|won|wonlate|night|dawn|lantern|herald|storm|fishing|shades paints one staged moment and then sets
 // window.__shotReady, for a screenshot.
 (() => {
 const Isles = (globalThis.Isles ??= {});
@@ -42,7 +42,7 @@ let quality = params.has('quality') ? known(params.get('quality')) : readQuality
 if (quality !== 'auto') view.setQuality(quality);
 
 function newGame() {
-  return createGame(seed);
+  return createGame(seed, { finale: true });
 }
 
 function readBest() {
@@ -80,7 +80,7 @@ function chooseOnMap(p) {
 
 /** The option of the open talk that was clicked or whose number was pressed, or null. */
 function picked(presses, at) {
-  for (let i = 0; i < 4; i++) if (presses.has(`pick${i + 1}`)) return i;
+  for (let i = 0; i < 5; i++) if (presses.has(`pick${i + 1}`)) return i;
   const hit = at && game.dialog ? dialogBox(game, hud).options.findIndex((o) => inside(o, at)) : -1;
   return hit < 0 ? null : hit;
 }
@@ -88,7 +88,8 @@ function picked(presses, at) {
 /** Changes screens for this frame's presses; returns the swing and presses left for play. */
 function handle({ presses, click, drag, wheel }) {
   if (presses.size > 0 || click) sound.wake();
-  if (presses.has('mute')) sound.toggle();
+  if (presses.has('mute')) announce(game, sound.toggle() ? 'Sound on' : 'Sound off (N brings it back)');
+  if (presses.has('music')) announce(game, sound.toggleMusic() ? 'Music on' : 'Music off (B brings it back)');
   const at = click && toHud(click);
   if (screen === 'title') {
     const wanted = at && qualityBoxes(hud).find((box) => inside(box, at));
@@ -115,7 +116,7 @@ function handle({ presses, click, drag, wheel }) {
     const onTalk = game.dialog && inside(dialogBox(game, hud), at);
     const attack = (Boolean(click) && !onTalk) || presses.has('attack');
     const [dodge, parry] = [presses.has('dodge'), presses.has('parry')];
-    return { attack, dodge, parry, aim: attack || parry ? swingAim() : null, interact: presses.has('interact'), eat: presses.has('eat'), pick };
+    return { attack, dodge, parry, flare: presses.has('flare'), aim: attack || parry ? swingAim() : null, interact: presses.has('interact'), eat: presses.has('eat'), pick };
   }
   return null;
 }
@@ -138,9 +139,9 @@ function begin() {
 
 /** A swing goes for the creature nearest the hero; with none in reach, the way the camera looks. */
 function swingAim() {
-  const { player, creatures } = game;
+  const { player } = game;
   const far = (c) => Math.hypot(c.x - player.x, c.y - player.y);
-  const foe = creatures.filter((c) => far(c) < 110).sort((a, b) => far(a) - far(b))[0];
+  const foe = Isles.foesOf(game).filter((c) => far(c) < 118).sort((a, b) => far(a) - far(b))[0];
   return foe ? Math.atan2(foe.y - player.y, foe.x - player.x) : view.look.yaw;
 }
 
@@ -234,6 +235,7 @@ function run() {
       view.look.yaw = TITLE_VIEW.yaw + 0.05 * Math.sin(game.time * 0.16); // a slow look round the bay
     }
     for (const name of game.sounds.splice(0)) sound.play(name);
+    sound.follow(game, screen === 'play' || screen === 'map');
     paint(dt);
     speak();
   }
@@ -243,7 +245,7 @@ function run() {
 
 function merge(a, b) {
   if (!a || !b) return a ?? b ?? {};
-  return { attack: a.attack || b.attack, dodge: a.dodge || b.dodge, parry: a.parry || b.parry, aim: b.aim ?? a.aim, interact: a.interact || b.interact, eat: a.eat || b.eat, pick: b.pick ?? a.pick };
+  return { attack: a.attack || b.attack, dodge: a.dodge || b.dodge, parry: a.parry || b.parry, flare: a.flare || b.flare, aim: b.aim ?? a.aim, interact: a.interact || b.interact, eat: a.eat || b.eat, pick: b.pick ?? a.pick };
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -265,5 +267,5 @@ if (shot) {
     window.__shotReady = true;
   });
 } else run();
-Isles.peek = () => ({ game, look: view.look, screen, quality: view.quality(), setting: quality, draws: view.renderer.info.render }); // for tools/browser-check.mjs
+Isles.peek = () => ({ game, look: view.look, screen, sound: sound.state(), quality: view.quality(), setting: quality, draws: view.renderer.info.render }); // for tools/browser-check.mjs
 })();

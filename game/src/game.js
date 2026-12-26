@@ -14,6 +14,7 @@ const { createQuests, interactionFor, litCount, nextTarget } = Isles;
 const { createRouteFinder } = Isles;
 const { createTasks, createTrials, pickOption, stepTalk, stepTrials } = Isles;
 const { stepDiscoveries } = Isles;
+const { createLight, createWeather, hurtHunter, inBeaconLight, stepFishing, stepHerald, stepLight, stepWeather, strikeHerald, HERALD, windOn } = Isles;
 const { burst, createEffects, emit, flare, say, stepEffects } = Isles;
 
 const STEP = 1 / 60;
@@ -24,9 +25,10 @@ const LAMP_HEIGHT = 232;
 const FIRST_NIGHT_COINS = 50; // the bonus for all seven beacons before the first night
 const RIPOSTE = 2; // what the first hit after a parry adds
 
-const NO_CONTROLS = { moveX: 0, moveY: 0, attack: false, dodge: false, parry: false, aim: null, interact: false, eat: false, pick: null }; // pick: an option of the open talk, from 0
+const NO_CONTROLS = { moveX: 0, moveY: 0, attack: false, dodge: false, parry: false, flare: false, aim: null, interact: false, eat: false, pick: null }; // pick: an option of the open talk, from 0
 
-function createGame(seed) {
+/** A new voyage. With `finale` (as the page plays it) the Storm Herald comes to guard the last beacon; without, each beacon's own trial is all there is. */
+function createGame(seed, { finale = false } = {}) {
   const random = createRandom(seed);
   const world = createWorld();
   const dock = world.dockById['green-dock'];
@@ -40,6 +42,9 @@ function createGame(seed) {
     quests: createQuests(world),
     trials: createTrials(world, random),
     tasks: createTasks(),
+    weather: createWeather(seed), light: createLight(),
+    finale, herald: null, heraldBeaten: false, // the last fight, see herald.js
+    fishing: null, catchWorth: 0, lastCatch: null, // see fishing.js
     found: new Set(), // the sights discovered so far
     dialog: null, // the open talk, see folk.js
     effects: createEffects(),
@@ -70,6 +75,11 @@ function step(game, controls, dt = STEP) {
   game.toast.age += dt;
   game.shake = Math.max(0, game.shake - dt * 2);
   passTime(game, dt);
+  stepWeather(game, dt);
+  if (game.fishing) {
+    stepFishing(game, controls, dt);
+    controls = { ...controls, interact: false, attack: false }; // both hands were on the rod
+  }
 
   if (player.aboard) sail(game, controls, dt);
   else walk(game, controls, dt);
@@ -81,14 +91,16 @@ function step(game, controls, dt = STEP) {
     say(effects, '+35 health', player.x, player.y, 66, '#b6f59a');
     game.sounds.push('pickup');
   }
-  stepCreatures(game.creatures, world, player, dt, random, isNight(quests.clock), { cue: (c) => cue(game, c), blow: (c, move, near) => blow(game, c, move, near) });
+  stepCreatures(game.creatures, world, player, dt, random, isNight(quests.clock), { cue: (c) => cue(game, c), blow: (c, move, near) => blow(game, c, move, near), lit: (x, y) => inBeaconLight(game, x, y) });
+  stepLight(game, controls, dt);
+  stepHerald(game, dt);
   collectLoot(game.loot, player.x, player.y, player.aboard, (p) => take(game, p));
 
   stepTrials(game, dt);
   stepTalk(game);
   stepDiscoveries(game);
 
-  game.interaction = game.dialog ? null : interactionFor(game);
+  game.interaction = game.dialog || game.fishing ? null : interactionFor(game);
   if (game.dialog && (controls.pick !== null || controls.interact)) act(game, () => pickOption(game, controls.pick ?? 0));
   else if (controls.interact && game.interaction) act(game, game.interaction.act, game.interaction);
 
@@ -120,7 +132,7 @@ function walk(game, controls, dt) {
 function sail(game, controls, dt) {
   const { player, boat, world, effects, random } = game;
   stepPlayer(player, world, controls, dt);
-  const impact = stepBoat(boat, world, controls, dt, player.bag.wind > 0);
+  const impact = stepBoat(boat, world, controls, dt, player.bag.wind > 0, player.bag.hull, windOn(game.weather, boat.heading));
   if (impact > 120) {
     hurt(game, 8);
     game.shake = 1;
@@ -181,8 +193,13 @@ function blow(game, c, move, near) {
 }
 
 function parry(game, c) {
+  daze(c, game.player.x, game.player.y);
+  parryFlash(game, c);
+}
+
+/** What a parry looks and feels like, whoever's blow it met. */
+function parryFlash(game, c) {
   const { player, effects, random } = game;
-  daze(c, player.x, player.y);
   player.guard = player.guardRest = 0;
   player.parried = 0.5;
   player.facing = Math.atan2(c.y - player.y, c.x - player.x);
@@ -198,6 +215,18 @@ function strike(game) {
   const { player, effects, random } = game;
   game.sounds.push('swing');
   player.keen = false; // the arc burns gold when it meets a dazed foe
+  const might = player.bag.blade > 0 ? 2 : 1;
+  for (const h of game.light.hunters) {
+    if (h.place !== 'land' || h.seen < 0.4 || !swingHits(player, h.x, h.y, 12)) continue;
+    say(effects, String(might), h.x, h.y, 40, '#ffffff', 28);
+    game.sounds.push('hit');
+    Object.assign(h, { state: 'reel', clock: 0.6, away: Math.atan2(h.y - player.y, h.x - player.x) });
+    hurtHunter(game, h, might);
+  }
+  if (game.herald && swingHits(player, game.herald.x, game.herald.y, HERALD.radius)) {
+    effects.freeze = Math.max(effects.freeze, 0.055);
+    strikeHerald(game, might);
+  }
   game.creatures = game.creatures.filter((c) => {
     if (!swingHits(player, c.x, c.y, KINDS[c.kind].radius)) return true;
     const power = (player.bag.blade > 0 ? 2 : 1) + (c.open ? RIPOSTE : 0);
@@ -236,6 +265,8 @@ function hurt(game, amount) {
   player.y = dock.shore.y;
   player.health = 60;
   player.roll = player.guard = 0;
+  game.light.charge = Math.max(game.light.charge, 60);
+  game.light.hunters = [];
   player.bag.coins -= Math.floor(player.bag.coins / 3);
   if (world.nearestIsland(game.boat.x, game.boat.y).id === dock.island) Object.assign(game.boat, { x: dock.mooring.x, y: dock.mooring.y, speed: 0 });
   announce(game, 'You fainted and woke by the dock. Some coins are gone.');
@@ -246,7 +277,8 @@ function take(game, pickup) {
   if (pickup.kind === 'crate') {
     player.bag.oil += 1;
     player.bag.coins += 6;
-    announce(game, 'Floating crate:  +1 lamp oil  +6 coins');
+    player.bag.wood += 1;
+    announce(game, 'Floating crate:  +1 lamp oil  +6 coins  +1 driftwood');
     burst(effects, 'foam', pickup.x, pickup.y, 4, 10, 90, random);
   } else if (pickup.kind === 'key') {
     player.bag.key = 1;
@@ -312,5 +344,8 @@ function ambience(game, dt) {
   }
 }
 
-Object.assign(Isles, { STEP, NO_CONTROLS, LAMP_HEIGHT, FIRST_NIGHT_COINS, createGame, announce, updateRoute, step });
+/** Everything the sword can reach for: beasts, the hunters in the dark, and the Herald. */
+const foesOf = (game) => [...game.creatures, ...game.light.hunters.filter((h) => h.place === 'land' && h.seen > 0.4), ...(game.herald ? [game.herald] : [])];
+
+Object.assign(Isles, { foesOf, parryFlash, wound: hurt, STEP, NO_CONTROLS, LAMP_HEIGHT, FIRST_NIGHT_COINS, createGame, announce, updateRoute, step });
 })();

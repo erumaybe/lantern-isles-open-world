@@ -1,8 +1,8 @@
 // The people with something to say: the Keeper, the merchant, the pilgrim and the townsfolk (villagers.js), their short quests, and the talk box.
-// A talk is {id, who, text, options}; E takes the first option, 1 to 4 any of them, and walking away ends it.
+// A talk is {id, who, text, options}; E takes the first option, 1 to 5 any of them, and walking away ends it.
 (() => {
 const Isles = (globalThis.Isles ??= {});
-const { goodbye: leave, shellQuestLine, TOWNSFOLK, villagerNews } = Isles;
+const { cargoLines, cargoNews, goodbye: leave, shellQuestLine, TOWNSFOLK, villagerNews } = Isles;
 const { OIL_PRICE, BREAD_PRICE, BLADE_PRICE, ELDER, MARKET, PILGRIM } = Isles;
 
 const SLIMES_WANTED = 3;
@@ -16,7 +16,7 @@ const FOLK = [
 ];
 
 /** Each quest is 'new', 'active' or 'done'. */
-const createTasks = () => ({ key: 'new', slimes: 'new', parcel: 'new', shells: 'new', slimesBeaten: 0 });
+const createTasks = () => ({ key: 'new', slimes: 'new', parcel: 'new', shells: 'new', frames: 'new', glass: 'new', iron: 'new', slimesBeaten: 0 });
 
 function finish(game, text) {
   game.sounds.push('quest');
@@ -115,6 +115,7 @@ function merchantTalk(game) {
       },
     });
   }
+  if (bag.fish > 0) options.push({ label: `Sell ${bag.fish} fish  (${game.catchWorth} coins)`, act: () => Isles.sellFish(game) });
   return { text, options };
 }
 
@@ -144,7 +145,7 @@ function hasNews(game, id) {
   if (id === 'keeper') return tasks.key === 'new' || bag.key > 0 || (tasks.key === 'done' && (tasks.slimes === 'new' || (tasks.slimes === 'active' && tasks.slimesBeaten >= SLIMES_WANTED)));
   if (id === 'merchant') return tasks.parcel === 'new';
   if (id === 'pilgrim') return bag.parcel > 0;
-  return villagerNews(game, id);
+  return villagerNews(game, id) || cargoNews(game, id);
 }
 
 /** Opens, or brings up to date, the talk with a person. */
@@ -186,6 +187,7 @@ function questLines(game) {
   if (tasks.parcel === 'active') lines.push({ text: 'Merchant: deliver parcel 0/1', done: false, at: PILGRIM });
   const shells = shellQuestLine(game);
   if (shells) lines.push(shells);
+  lines.push(...cargoLines(game));
   return lines;
 }
 

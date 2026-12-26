@@ -83,6 +83,18 @@ function outfit(material, { sway = 0, window = true, upright = false, rustle = f
         vec3 leaf = vLeaf * 0.8;
         normal = normalize(normal + 0.42 * sin(leaf * vec3(1.3, 1.2, 1.4) + 2.0 * sin(leaf.yzx)));`);
     }
+    // The edge of the hero's lantern light runs over the grass as it does over the ground (night-view.js).
+    if (upright) {
+      shader.vertexShader = `uniform vec4 uGlow[5]; varying float vRim;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vRim = 0.0;
+        #ifdef USE_INSTANCING
+          if (uGlow[0].w > 0.01) {
+            float off = (distance(instanceMatrix[3].xz + position.xz, uGlow[0].xy) - uGlow[0].z) / 8.0;
+            vRim = uGlow[0].w * exp(-off * off);
+          }
+        #endif`);
+      shader.fragmentShader = `varying float vRim;\n${shader.fragmentShader}`.replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.0, 0.7, 0.28) * vRim * 0.6;\n#include <opaque_fragment>');
+    }
     // Thin blades are lit as the ground is, from whichever side one looks.
     if (upright) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     if (window) {

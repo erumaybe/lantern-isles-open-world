@@ -19,7 +19,8 @@ function createPlayer(x, y) {
     x, y, facing: 0, moving: false, stride: 0, aboard: false,
     health: 100, maxHealth: 100, hurtFor: 0, swing: 0, swingAngle: 0,
     stamina: MAX_STAMINA, winded: 0, spent: 0, roll: 0, rollAngle: 0, guard: 0, guardRest: 0, parried: 0, keen: false,
-    bag: { oil: 0, bread: 1, coins: 0, wind: 0, heart: 0, key: 0, flint: 0, parcel: 0, boots: 0, blade: 0, shells: 0 },
+    bag: { oil: 0, bread: 1, coins: 0, wind: 0, heart: 0, key: 0, flint: 0, parcel: 0, boots: 0, blade: 0, shells: 0,
+      fish: 0, wood: 0, glimmer: 0, cargo: 0, hull: 0, lamp: 0, lens: 0 },
   };
 }
 

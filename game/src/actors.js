@@ -307,7 +307,6 @@ function createBoatModel() {
   hull.add(tube(1, 1, 8), '#5a3a20', { x: -50, y: 24, rz: 1.1, sx: 1.6, sy: 26, sz: 1.6 });
   hull.add(soft(13, 13, 13, 1.6), '#b07c48', { x: 44, y: 12, z: 3, ry: 0.3 }, { mottle: 0.06 }).add(turned([[4.8, 15], [6.4, 19], [6.4, 24], [4.8, 28], [0, 28]], 12), '#96673c', { x: 28, z: -9 });
   hull.add(ring(0.24), '#fff0d2', { x: -20, y: 20, z: 21.5, s: 6.5 }).add(ring(0.24), '#fff0d2', { x: -20, y: 20, z: -21.5, s: 6.5 });
-  hull.add(tube(1, 1, 6), '#3b3f47', { x: -58, y: 34, z: -13, sx: 1.3, sy: 30, sz: 1.3 }).add(turned([[3, -5], [4.4, -1], [4.2, 3], [3.2, 5]], 10), '#ffe48c', { x: -58, y: 53, z: -13 }, { lit: true }).add(swoop(10), '#454854', { x: -58, y: 57.6, z: -13, sx: 6.4, sy: 7, sz: 6.4 });
   root.add(hull.mesh({ material: plain }));
 
   const boom = new THREE.Group();
@@ -330,11 +329,20 @@ function createBoatModel() {
   garland.visible = false; // until Wren strings it up
   root.add(garland);
 
+  // The Great Lantern hangs over the stern, and grows as Marlow builds on it.
+  const lantern = Isles.greatLantern().mesh({ material: plain, light: Isles.lanternGlass });
+  lantern.position.set(-54, 0, -17);
+  lantern.rotation.y = Math.PI;
+  root.add(lantern);
+  const cargo = Isles.cargoCrate().mesh({ material: plain });
+  cargo.visible = false;
+  root.add(cargo);
+
   function trim(sail, time) {
     boom.rotation.y = 0.25 + sail * 0.55 + Math.sin(time * 1.4) * 0.03;
     flag.rotation.y = 0.5 + Math.sin(time * 5) * 0.25;
   }
-  return { root, trim, garland, helm: { x: -40, y: 7, z: 4 } };
+  return { root, trim, garland, lantern, cargo, helm: { x: -40, y: 7, z: 4 } };
 }
 
 /** What a creature is painted with for the moment a sword bites. */

@@ -44,6 +44,7 @@ function createMaps(ground, world) {
         ctx.stroke();
       }
     }
+    drawLight(ctx, game, px, py, k);
     drawVillage(ctx, px(1900), py(1430), unit);
     drawTemple(ctx, px(4270), py(960), unit);
     drawVolcano(ctx, px(3050), py(3040), unit);
@@ -73,6 +74,21 @@ function createMaps(ground, world) {
       ctx.fill();
       write(ctx, '!', px(at.x), py(at.y) + 10.4 * unit, 10 * unit, { align: 'center', color: '#ffe04a', weight: 900 });
     }
+    for (const s of Isles.FISHING_SPOTS) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      for (const r of [3, 6.5]) {
+        ctx.beginPath();
+        ctx.arc(px(s.fx), py(s.fy), r * unit * 0.7, 0, TAU);
+        ctx.stroke();
+      }
+    }
+    if (game.herald) {
+      ctx.fillStyle = '#8fd0ff';
+      ctx.beginPath();
+      ctx.arc(px(game.herald.x), py(game.herald.y), 6 * unit, 0, TAU);
+      ctx.fill();
+    }
     if (big) for (const c of game.loot.chests) {
       if (c.open) continue;
       ctx.fillStyle = INK;
@@ -89,6 +105,24 @@ function createMaps(ground, world) {
     }
     ctx.restore();
     return k;
+  }
+
+  /** Once it darkens the map shows what the light holds: round every beacon that burns, the village, and the lantern. */
+  function drawLight(ctx, game, px, py, k) {
+    const dark = Math.max(0, Math.min(1, (game.light.dark - 0.3) / 0.45));
+    if (dark === 0) return;
+    ctx.fillStyle = `rgba(16, 10, 44, ${0.5 * dark})`;
+    ctx.fillRect(px(-WORLD_W), py(-WORLD_H), WORLD_W * 3 * k, WORLD_H * 3 * k);
+    const { player, light } = game;
+    for (const l of [...Isles.safeLights(game), { x: player.x, y: player.y, r: light.radius }]) {
+      ctx.beginPath();
+      ctx.arc(px(l.x), py(l.y), l.r * k, 0, TAU);
+      ctx.fillStyle = `rgba(255, 205, 96, ${0.24 * dark})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 224, 140, ${0.85 * dark})`;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
   }
 
   function drawVillage(ctx, x, y, s) {

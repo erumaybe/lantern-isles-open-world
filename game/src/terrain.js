@@ -67,7 +67,10 @@ function createTerrain(scene, world) {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.grain = { value: ripples };
       shader.vertexShader = `varying vec3 vPlace;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;');
-      shader.fragmentShader = `varying vec3 vPlace; uniform sampler2D grain;\n${shader.fragmentShader}`.replace('#include <map_fragment>', `
+      shader.fragmentShader = `varying vec3 vPlace; uniform sampler2D grain;\n${Isles.LIGHT_GLSL}\n${shader.fragmentShader}`.replace('#include <opaque_fragment>', `
+        vec2 lamp = lanternLight(vPlace.xz);
+        outgoingLight += diffuseColor.rgb * vec3(1.0, 0.68, 0.34) * lamp.x * 0.75 + vec3(1.0, 0.7, 0.28) * lamp.y * 0.5;
+        #include <opaque_fragment>`).replace('#include <map_fragment>', `
         vec3 rough = texture2D(grain, vPlace.zx / 131.0).rgb;
         vec3 broad = texture2D(grain, vPlace.xz / 610.0).rgb;
         // Painted edges fray by a few steps, so that shores and roads are not drawn with a ruler.

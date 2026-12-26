@@ -1,6 +1,6 @@
 [
-  { "name": "1-dodge.jpg", "query": "?shot=dodge&seed=1&quality=ultra" },
-  { "name": "2-parry.jpg", "query": "?shot=parry&seed=1&quality=ultra" },
-  { "name": "3-king-crab.jpg", "query": "?shot=king&seed=1&quality=ultra" },
-  { "name": "4-beacon.jpg", "query": "?shot=beacon&seed=1&quality=ultra" }
+  { "name": "1-lantern-night.jpg", "query": "?shot=lantern&seed=1&quality=ultra" },
+  { "name": "2-storm-herald.jpg", "query": "?shot=herald&seed=1&quality=ultra" },
+  { "name": "3-storm-sail.jpg", "query": "?shot=storm&seed=1&quality=ultra" },
+  { "name": "4-fishing.jpg", "query": "?shot=fishing&seed=1&quality=ultra" }
 ]

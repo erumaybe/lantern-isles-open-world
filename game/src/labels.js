@@ -14,21 +14,23 @@ function drawLabels(ctx, game, view, project, quiet) {
   const talk = quiet ? null : dialogBox(game, view);
   const free = (x, y, w, h) => {
     if (talk && x - w / 2 < talk.x + talk.w && y + h / 2 > talk.y) return false;
-    if (x - w / 2 < 8 || x + w / 2 > view.w - 8 || y < 90 || y > view.h - 150) return false;
+    if (x - w / 2 < 8 || x + w / 2 > view.w - 8 || y < 132 || y > view.h - 150) return false;
     if (x - w / 2 < (quiet ? 600 : 334) && y < (quiet ? view.h : taskHeight(game) + 36)) return false;
     if (x + w / 2 > view.w - 306 && y < 262) return false;
     if (x + w / 2 > view.w - 270 && y + h / 2 > view.h - 200) return false;
+    if (!quiet && game.herald && y < 214 && Math.abs(x - view.w / 2) < 330) return false;
+    if (game.fishing && !quiet && x + w / 2 > view.w - 452 && y - h / 2 < 402) return false;
     return taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + 4 || Math.abs(t.y - y) > (t.h + h) / 2 + 3);
   };
   const plate = (x, y, height, text, options, reach = 3200, lower = height) => {
     let p = project(x, y, height);
-    if (p.y < 76 && lower < height) p = project(x, y, lower);
+    if (p.y < 118 && lower < height) p = project(x, y, lower);
     if (p.behind || p.far > reach) return;
     const size = Math.round(Math.max(13, (options.size ?? 17) * Math.min(1, 900 / Math.max(700, p.far))));
     ctx.font = `700 ${size}px ${FONT}`;
     const w = ctx.measureText(text).width + 24 + (options.key ? size + 16 : 0);
     // A plate whose tower top is just off the picture slides back in.
-    const py = p.y > -160 && p.y < 96 ? 96 : p.y;
+    const py = p.y > -160 && p.y < 138 ? 138 : p.y;
     if (!free(p.x, py, w, size + 14)) return;
     taken.push({ x: p.x, y: py, w, h: size + 14 });
     ctx.globalAlpha = Math.min(1, (reach - p.far) / 300);

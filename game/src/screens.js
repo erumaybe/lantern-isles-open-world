@@ -34,9 +34,9 @@ function button(ctx, x, y, w, text, time) {
 const VOYAGE = [
   ['Follow the golden trail', 'It leads to the next lighthouse, over land and sea'],
   ['Win each lighthouse its light', 'A fight, a puzzle, a lost key: no two ask the same'],
-  ['Explore along the way', 'Villagers, chests, moon shells, a waterfall, a ruin'],
+  ['Mind your lantern', 'The dark hunts, but never where light falls'],
 ];
-const KEYS = [['WASD', 'Walk and sail'], ['Drag', 'Look around'], ['E', 'Talk or use'], ['M', 'Map'], ['Click', 'Swing sword'], ['Right-click', 'Parry the glint'], ['Space', 'Dodge roll'], ['Q', 'Eat bread']];
+const KEYS = [['WASD', 'Walk and sail'], ['Drag', 'Look around'], ['E', 'Talk or use'], ['M', 'Map'], ['Click', 'Swing sword'], ['Right-click', 'Parry the glint'], ['Space', 'Dodge roll'], ['R', 'Flare lantern'], ['Q', 'Eat bread'], ['N / B', 'Sound / music']];
 
 function drawTitle(ctx, view, time, best) {
   const g = ctx.createLinearGradient(0, 0, 640, 0);
@@ -48,7 +48,7 @@ function drawTitle(ctx, view, time, best) {
   title(ctx, 'LANTERN', 44, 104, 74);
   title(ctx, 'ISLES', 44, 176, 74);
   lantern(ctx, 316, 149, 64, true);
-  write(ctx, 'Three islands, one sea, seven lights to bring back', 46, 214, 17, { color: '#ffe9a8' });
+  write(ctx, 'Carry the light. Wake the beacons. Face the storm.', 46, 214, 17, { color: '#ffe9a8' });
   VOYAGE.forEach(([head, more], i) => {
     const y = 236 + i * 54;
     panel(ctx, 46, y, 430, 47, { fill: 'rgba(255, 255, 255, 0.07)', edge: 'rgba(255, 220, 140, 0.28)', radius: 11 });
@@ -64,7 +64,7 @@ function drawTitle(ctx, view, time, best) {
   write(ctx, 'No time limit', 476, 421, 14.5, { align: 'right', color: GOLD, weight: 800 });
   write(ctx, 'day and night come and go', 476, 438, 12.5, { align: 'right', color: '#d9d0f0' });
   KEYS.forEach(([key, what], i) => {
-    const [x, y] = [46 + (i % 2) * 222, 458 + Math.floor(i / 2) * 29];
+    const [x, y] = [46 + (i % 2) * 222, 454 + Math.floor(i / 2) * 27];
     keyCap(ctx, x, y, key, 22, 86, true);
     write(ctx, what, x + 96, y + 16.5, 14.5, { color: '#f1ecff' });
   });
@@ -110,7 +110,7 @@ function card(ctx, view, w, h) {
 function drawPaused(ctx, view) {
   const { y, mid } = card(ctx, view, 420, 170);
   title(ctx, 'Paused', mid, y + 78, 46, 'center');
-  write(ctx, 'Enter or Esc to go on   ·   N for sound', mid, y + 128, 17, { align: 'center' });
+  write(ctx, 'Enter or Esc to go on   ·   N sound   ·   B music', mid, y + 128, 17, { align: 'center' });
 }
 
 function drawEnding(ctx, view, game) {

@@ -5,7 +5,7 @@ const Isles = (globalThis.Isles ??= {});
 const THREE = globalThis.THREE;
 const { createBoatModel, createCreatureModel, createKit, createPerson, createSea, createSky, createTerrain, flankAt, hourAt, plain, shared, solid, leafy, leafyFar, lamplight, fire, shapes } = Isles;
 const { createAtmosphere, createPoints, createTrialView, createUltra, duskOf, lower, setRich, tierOf, PILGRIM, PILGRIM_LOOK } = Isles;
-const { createGulls, fallsWater, TOWNSFOLK } = Isles;
+const { createGulls, createNightView, fallsWater, TOWNSFOLK, weatherHour } = Isles;
 const { ELDER, MARKET, HERO, KEEPER, VILLAGERS, LAMP_HEIGHT, SCENERY_MODELS } = Isles;
 
 const FOV = 58;
@@ -13,7 +13,12 @@ const HAZE = 4100; // how far one sees before the air turns to horizon
 const NIGHT_HAZE = 2700; // and how far in the deep of the night
 const SQUARE = 550; // scenery is drawn in squares this wide
 const LAMP_POSTS = [[1770, 1470], [2085, 1545], [1745, 1575], [1962, 1412], [2405, 1632], [2560, 1572]];
-const LOOKS = { wren: VILLAGERS[2], tilda: VILLAGERS[1], bram: VILLAGERS[4], fen: VILLAGERS[3] };
+const TRADER_LOOKS = {
+  marlow: { coat: '#3f8f94', dark: '#2f6f74', trim: '#f3e4c8', hat: '#33485e', band: '#efc766', scarf: '#e6863f', hair: '#c9c2b8', beard: true, pack: true },
+  suli: { coat: '#b86fc4', dark: '#8f519c', trim: '#ffe3a8', hat: '#f2d9a0', band: '#5fc0c4', scarf: '#5fc0c4', hair: '#2b2028' },
+  ondra: { coat: '#8c4a3c', dark: '#6c362b', trim: '#d9b27a', hat: '#4a4456', band: '#ff8d3a', scarf: '#4a4456', hair: '#a84a24' },
+};
+const LOOKS = { wren: VILLAGERS[2], tilda: VILLAGERS[1], bram: VILLAGERS[4], fen: VILLAGERS[3], marlow: TRADER_LOOKS.marlow, suli: TRADER_LOOKS.suli, ondra: TRADER_LOOKS.ondra };
 const PEOPLE = [
   { ...ELDER, look: KEEPER, facing: -0.5 },
   { x: MARKET.x + 4, y: MARKET.y - 22, look: VILLAGERS[0], facing: 1.6, fixed: true },
@@ -82,10 +87,11 @@ function createView(canvas, world) {
   const slash = createSlash();
   const wake = createWake();
   const flares = createFlares(scene);
+  const night = createNightView(scene, world, halo);
   const ultra = createUltra(scene, world, halo);
   scene.add(hero.root, boat.root, slash.mesh, wake.mesh);
   // The lantern in the hero's hand and the one on the stern glow as it gets dark.
-  const glows = [[hero.lamp, 0, -8, 0, 46], [boat.root, -58, 53, -13, 74]].map(([on, x, y, z, size]) => {
+  const glows = [[hero.lamp, 0, -8, 0, 46], [boat.root, -70, 46, -17, 190]].map(([on, x, y, z, size]) => {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: '#ffb35a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     glow.position.set(x, y, z);
     glow.scale.setScalar(size);
@@ -238,11 +244,12 @@ function createView(canvas, world) {
   function draw(game, dt) {
     resize();
     const { player, quests, time } = game;
-    const hour = hourAt(quests.clock);
+    const { weather, light } = game;
+    const hour = weatherHour(hourAt(quests.clock), weather);
     placeHero(game, dt);
     follow(game, dt);
 
-    const haze = HAZE + (NIGHT_HAZE - HAZE) * hour.deep;
+    const haze = (HAZE + (NIGHT_HAZE - HAZE) * hour.deep) * (1 - 0.7 * weather.fog) * (1 - 0.3 * weather.storm);
     scene.fog.color.copy(hour.horizon);
     scene.fog.density = 1 / haze;
     sun.color.copy(hour.sun);
@@ -275,13 +282,13 @@ function createView(canvas, world) {
     wake.shine.value = 1 - hour.dark * 0.4;
     const lit = shareLamps(game, hour);
     sky.update(hour, camera, time);
-    sea.update(hour, time, haze, lit);
+    sea.update(hour, time, haze, lit, weather.storm);
     terrain.update(camera, draws.grass);
     still.update(camera, draws.fine, draws.rich);
     air.update(hour, time);
     gulls.update(hour, time);
     still.falls.light(hour);
-    for (const { glow } of glows) glow.material.opacity = hour.dark * (0.72 + 0.06 * Math.sin(time * 9));
+    for (const { glow } of glows) glow.material.opacity = Math.min(1, hour.dark * (0.3 + 0.0055 * light.charge + 0.06 * Math.sin(time * 9)) + light.flare * 0.5);
     tops.update(game, hour, camera);
     trials.update(game);
     trail.update(game);
@@ -291,6 +298,7 @@ function createView(canvas, world) {
     flares.begin();
     placeBeasts(game);
     for (const f of game.effects.flares) flares.add(f.x, world.footingAt(f.x, f.y) + f.z, f.y, f.size, f.age / f.life, f.color);
+    night.update(game, hour, camera, flares, tier.ultra);
     flares.end();
     for (const f of folk) {
       f.person.root.visible = Math.hypot(player.x - f.x, player.y - f.y) < 1000;
@@ -315,15 +323,18 @@ function createView(canvas, world) {
 
   function placeHero(game, dt) {
     const { player, boat: hull, time } = game;
-    const swell = Math.sin(time * 1.5) * 2.4;
+    const rough = 1 + game.weather.storm * 2.4; // a storm throws the boat about
+    const swell = Math.sin(time * 1.5) * 2.4 * rough;
     boat.root.position.set(hull.x, swell - 1, hull.y);
     const turning = dt > 0 ? turnTo(motion.heading ?? hull.heading, hull.heading) / dt : 0;
     motion.heading = hull.heading;
     motion.heel = (motion.heel ?? 0) + (Math.max(-1, Math.min(1, turning * 0.5)) * 0.13 - (motion.heel ?? 0)) * ease(3, dt);
     const speed = hull.speed / 330;
-    boat.root.rotation.set(Math.sin(time * 1.1) * 0.045 + motion.heel, -hull.heading, Math.sin(time * 1.5 + 1) * 0.025 + speed * (0.045 + 0.02 * Math.sin(time * 2.6)), 'YXZ');
+    boat.root.rotation.set(Math.sin(time * 1.1) * 0.045 * rough + motion.heel, -hull.heading, Math.sin(time * 1.5 + 1) * 0.025 * rough + speed * (0.045 + 0.02 * Math.sin(time * 2.6)), 'YXZ');
     wake.update(hull, speed);
     boat.garland.visible = game.tasks.shells === 'done';
+    boat.cargo.visible = player.bag.cargo > 0;
+    boat.lantern.scale.setScalar(1 + 0.14 * player.bag.lamp);
     boat.trim(player.aboard ? hull.sail : 0.15, time);
     if (player.aboard) {
       const { x, y, z } = boat.helm;
@@ -393,7 +404,7 @@ function createView(canvas, world) {
 
   /** Hands the lamps to the nearest fires. Returns the burning beacons nearest by, for the sea to mirror. */
   function shareLamps(game, hour) {
-    const { player, quests, boat: hull } = game;
+    const { player, quests, light, boat: hull } = game;
     const fires = [];
     const add = (x, y, z, strength, reach, tint) => fires.push({ x, y, z, strength, reach, tint, d: Math.hypot(x - player.x, z - player.y) - reach });
     const burning = [];
@@ -406,8 +417,8 @@ function createView(canvas, world) {
     for (const b of game.trials.braziers) if (b.lit) add(b.x, world.heightAt(b.x, b.y) + 70, b.y + 10, 150 + hour.dark * 420, 340, '#ff9a3c');
     if (hour.dark > 0.02) {
       for (const [x, y] of LAMP_POSTS) add(x, world.heightAt(x, y) + 80, y, hour.dark * 62, 330, '#ffb866');
-      if (!player.aboard) add(player.x, heroHeight + 40, player.y, hour.dark * 60, 260, '#ffcf8a');
-      else add(hull.x, 60, hull.y, hour.dark * 90, 300, '#ffcf8a');
+      if (!player.aboard) add(player.x, heroHeight + 40, player.y, (hour.dark * (30 + 0.9 * light.charge) + light.flare * 260), light.radius * 1.9, '#ffc67a');
+      else add(hull.x, 60, hull.y, (hour.dark * (40 + 1.3 * light.charge) + light.flare * 320), light.radius * 1.9, '#ffc67a');
       for (const h of world.houses) add(h.x, world.heightAt(h.x, h.y) + 50, h.y + 60, hour.dark * 45, 220, '#ffb866');
     }
     for (const l of world.lava) for (let i = 6; i < l.points.length; i += 16) add(l.points[i][0], world.heightAt(...l.points[i]) + 34, l.points[i][1], 130 + hour.dark * 420, 330, '#ff5a1e');
@@ -630,7 +641,7 @@ function createTops(scene, world) {
   scene.add(crater);
 
   function update(game, hour) {
-    beamMaterial.uniforms.strength.value = 0.2 + hour.dark * 0.6;
+    beamMaterial.uniforms.strength.value = 0.2 + hour.dark * 0.6 + game.weather.storm * 0.12 + game.weather.fog * 0.25; // they cut through bad weather
     for (const top of tops) {
       const b = game.quests.beacons.find((q) => q.id === top.id);
       // The rules send out a ring when a beacon catches; one that burnt before this view began has none.

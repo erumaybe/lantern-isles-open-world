@@ -3,7 +3,7 @@
 (() => {
 const Isles = (globalThis.Isles ??= {});
 const THREE = globalThis.THREE;
-const { CYCLE, timeOfDay, WORLD_W, WORLD_H, createRandom } = Isles;
+const { CYCLE, nightfall, timeOfDay, WORLD_W, WORLD_H, createRandom } = Isles;
 
 // seconds into the cycle (cycle.js): zenith, horizon, sunlight and its strength, light from above, light from below, their strength
 const MORNING = ['#4a93d6', '#ffe6c2', '#ffd9a0', 2.7, '#d6e2fb', '#b39d78', 1.45];
@@ -60,7 +60,7 @@ function hourAt(clock) {
   return {
     zenith: mix(1), horizon: mix(2), sun: mix(3), sunPower: mix(4), above: mix(5), below: mix(6), fill: mix(7),
     sunAt: sunAt.normalize(), disc, moon,
-    dark: Math.max(0, Math.min(1, (second - 432) / 216)) * (1 - smooth(900, 1000, second)),
+    dark: nightfall(clock),
     deep: smooth(640, 700, second) * (1 - smooth(880, 930, second)),
   };
 }
@@ -344,14 +344,15 @@ function createSea(scene, world) {
   const uniforms = {
     field: { value: field }, ripples: { value: rippleTile() }, time: { value: 0 }, sunAt: { value: new THREE.Vector3() }, sun: { value: new THREE.Color() },
     zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, light: { value: new THREE.Color() }, haze: { value: new THREE.Vector2() },
-    size: { value: new THREE.Vector2(WORLD_W, WORLD_H) }, dark: { value: 0 }, deep: { value: 0 }, ...duskUniforms(), lamps: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
+    size: { value: new THREE.Vector2(WORLD_W, WORLD_H) }, dark: { value: 0 }, deep: { value: 0 }, uGlow: Isles.shared.uGlow, storm: { value: 0 }, ...duskUniforms(), lamps: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   };
   const surface = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms, transparent: true,
     vertexShader: 'varying vec3 at; void main() { vec4 w = modelMatrix * vec4(position, 1.0); at = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `
       varying vec3 at;
-      uniform sampler2D field, ripples; uniform float time; uniform vec3 sunAt, sun, zenith, horizon, light; uniform vec2 haze, size; uniform vec4 lamps[4];
+      uniform sampler2D field, ripples; uniform float time; uniform vec3 sunAt, sun, zenith, horizon, light; uniform vec2 haze, size; uniform vec4 lamps[4]; uniform float storm;
+      ${Isles.LIGHT_GLSL}
       #ifdef ULTRA
       uniform float dark, deep, dusk; uniform vec3 hazeSun, flatSun;
       ${BANDS}
@@ -376,7 +377,7 @@ function createSea(scene, world) {
         body = mix(body, vec3(0.46, 0.80, 0.68), (1.0 - smoothstep(0.0, 80.0, off)) * 0.75);
         // Long swells roll past, one side lit.
         float swell = sin(dot(at.xz, vec2(0.021, 0.013)) + time * 0.9 + b.x * 5.0) * 0.5 + sin(dot(at.xz, vec2(-0.011, 0.024)) + time * 0.7 + a.z * 3.0) * 0.5;
-        body *= 1.0 + swell * 0.11 * (1.0 - smoothstep(300.0, 2600.0, far));
+        body *= 1.0 + swell * (0.11 + storm * 0.3) * (1.0 - smoothstep(300.0, 2600.0, far));
         body += (a.z + c.z * 0.6) * 0.09;
         vec3 col = body * light;
         float glance = pow(1.0 - max(dot(n, eye), 0.0), 4.0);
@@ -409,12 +410,14 @@ function createSea(scene, world) {
         float line = 1.0 - smoothstep(4.0, 13.0, off + wobble * 0.5 + sin(time * 1.1) * 3.0);
         float roll = fract((off + wobble) / 46.0 + time * 0.16);
         float ringed = smoothstep(0.80, 0.90, roll) * (1.0 - smoothstep(0.93, 1.0, roll)) * (1.0 - smoothstep(30.0, 135.0, off));
-        float caps = smoothstep(0.30, 0.42, a.z + b.z * 0.8 + c.z * 0.35) * smoothstep(150.0, 300.0, off) * smoothstep(-0.12, 0.2, c.x + a.y * 0.6) * 0.26;
+        float caps = smoothstep(0.30 - storm * 0.17, 0.42 - storm * 0.1, a.z + b.z * 0.8 + c.z * 0.35) * smoothstep(150.0, 300.0, off) * smoothstep(-0.12, 0.2, c.x + a.y * 0.6) * (0.26 + storm * 0.5);
         // Lace: the foam opens into holes as it thins.
         float lace = smoothstep(-0.26, 0.16, c.z + a.x * 0.5);
         float wash = (1.0 - smoothstep(6.0, 34.0, off + wobble * 0.7 + sin(time * 0.8 + at.x * 0.01) * 7.0)) * lace * 0.6;
         float foam = clamp(max(max(line, wash), max(ringed * (0.35 + 0.6 * lace), caps)), 0.0, 1.0);
         col = mix(col, vec3(0.95, 1.0, 1.0) * mix(light, vec3(1.0), 0.25), foam);
+        vec2 lamp = lanternLight(at.xz);
+        col += (body * vec3(1.0, 0.66, 0.34) * 1.3 + vec3(0.16, 0.085, 0.02) * (0.6 + c.z + a.z)) * lamp.x + vec3(1.0, 0.68, 0.26) * lamp.y * (0.5 + c.z * 0.7);
         float mist = 1.0 - exp(-pow(far / haze.y, 2.0));
         #ifdef ULTRA
         col = mix(col, horizon + hazeSun * pow(max(dot(-eye, flatSun), 0.0), 5.0), mist);
@@ -428,7 +431,8 @@ function createSea(scene, world) {
   surface.position.set(WORLD_W / 2, 0, WORLD_H / 2);
   scene.add(surface);
 
-  function update(hour, time, haze, lit) {
+  function update(hour, time, haze, lit, storm = 0) {
+    uniforms.storm.value = storm;
     uniforms.time.value = time;
     uniforms.sunAt.value.copy(hour.sunAt);
     uniforms.sun.value.copy(hour.sun).multiplyScalar(hour.sunPower / 2.8);

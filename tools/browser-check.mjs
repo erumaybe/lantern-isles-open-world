@@ -1,5 +1,5 @@
 // Plays the running page with real key and mouse events in headless Chrome and checks what happens.
-// Pictures go to out/check/. Run: node tools/browser-check.mjs [play | combat | folk | quests | sail | quality | ends] [port]
+// Pictures go to out/check/. Run: node tools/browser-check.mjs [play | combat | folk | quests | sail | quality | ends | light] [port]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openBrowser } from './browser.mjs';
 
@@ -56,7 +56,7 @@ const PARTS = {
     await key('KeyW', 'w', 500);
     const b = await peek('[game.player.x, game.player.y]');
     const went = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    check('W walks the way the camera looks', Math.hypot(b[0] - a[0], b[1] - a[1]) > 40 && Math.abs(went - a[2]) < 0.35, [went, a[2]]);
+    check('W walks the way the camera looks', Math.hypot(b[0] - a[0], b[1] - a[1]) > 40 && Math.abs(went - a[2]) < 0.35, [went, a[2], Math.hypot(b[0] - a[0], b[1] - a[1])]);
     await drag(640, 300, 300, 0);
     const yaw = await peek('look.yaw');
     check('a drag turns the camera', yaw - a[2] > 1, yaw - a[2]);
@@ -258,6 +258,70 @@ const PARTS = {
     await click(...(await box('auto')));
     await page.wait(5000);
     check('back on Auto, and never Ultra', (await peek('setting')) === 'auto' && typeof (await peek('quality')) === 'number', await peek('[setting, quality]'));
+  },
+  /** The lantern, the hunters, the Storm Herald, fishing, the workshop, the weather and the sound, with real keys. */
+  async light() {
+    await start('?seed=1');
+    await key('Enter', 'Enter');
+    const set = (what) => page.evaluate(`(({ game }) => { ${what} })(Isles.peek())`);
+    check('the sound wakes with the first key', (await peek('1')) === 1 && (await page.evaluate('Isles.peek().sound.awake && Isles.peek().sound.music')) === true, await page.evaluate('Isles.peek().sound'));
+    await key('KeyB', 'b');
+    check('B turns the music off', (await page.evaluate('Isles.peek().sound.music')) === false, await peek('game.toast.text'));
+    await key('KeyB', 'b');
+    await key('KeyN', 'n');
+    check('N turns all sound off', (await page.evaluate('Isles.peek().sound.muted')) === true, await peek('game.toast.text'));
+    await key('KeyN', 'n');
+    await set("game.creatures = []; game.quests.clock = 700; Object.assign(game.player, { x: 1420, y: 1795 }); for (const a of [2.6, -2.6]) Isles.raise(game, 200, a);");
+    await page.wait(700);
+    await keep('shades');
+    const charge = await peek('game.light.charge');
+    await key('KeyR', 'r');
+    check('R flares the lantern', (await peek('game.light.charge')) < charge - 20 && (await peek('game.light.radius')) > 0, [charge, await peek('game.light.charge')]);
+    await keep('flare');
+    await set("Object.assign(game.player, { x: 3010, y: 2250, aboard: true }); Object.assign(game.boat, { x: 3010, y: 2250 }); game.weather.held = 'storm'; game.weather.storm = game.weather.rain = 1; game.weather.nextFlash = 0;");
+    await page.wait(900);
+    check('a storm at sea by night', (await peek('game.weather.storm')) > 0.9 && (await peek('game.light.state')) === 'lantern', await peek('game.light.state'));
+    await keep('storm');
+    await set("game.weather.held = null; Isles.setWeather(game, 'clear', false); game.weather.storm = game.weather.rain = 0; game.quests.clock = 100; game.boat.x = 2728; game.boat.y = 1566; Object.assign(game.player, { aboard: false, x: 2520, y: 1681 });");
+    await seen();
+    await key('KeyE', 'e');
+    check('E casts a line', (await peek('game.fishing?.state')) === 'wait', await peek('game.toast.text'));
+    await set('game.fishing.clock = 0.01;');
+    await seen();
+    await key('KeyE', 'e');
+    check('and hooks the bite', (await peek('game.fishing?.state')) === 'reel', await peek('game.fishing?.fish'));
+    await keep('fishing');
+    for (let i = 0; i < 4 && (await peek('Boolean(game.fishing)')); i++) {
+      await set('game.fishing.mark = game.fishing.zone + 0.1; game.fishing.way = 0.01;');
+      await key('KeyE', 'e', 30);
+    }
+    check('and lands the fish', (await peek('game.player.bag.fish')) === 1, await peek('game.toast.text'));
+    await set("Object.assign(game.player, { x: 2596, y: 1588 }); Object.assign(game.player.bag, { coins: 90, wood: 2, glimmer: 3 });");
+    await seen();
+    await key('KeyE', 'e');
+    check('Marlow opens the workshop', (await peek('game.dialog?.id')) === 'marlow', await peek('game.dialog?.options.map((o) => o.label)'));
+    await keep('workshop');
+    await key('Digit2', '2');
+    check('2 builds the greater lantern', (await peek('game.player.bag.lamp')) === 1, await peek('game.toast.text'));
+    await set("game.dialog = null; for (const b of game.quests.beacons) b.lit = b.id !== 'dune'; game.creatures = []; Object.assign(game.player, { x: 5180, y: 1400 }); game.quests.clock = 620;");
+    await page.wait(600);
+    check('the Storm Herald comes for the seventh beacon', (await peek('game.herald?.beacon')) === 'dune', await peek('game.toast.text'));
+    await page.wait(2600);
+    await keep('herald');
+    await set("Object.assign(game.herald, { shroud: true, phase: 2, health: 32, x: game.player.x + 80, y: game.player.y, state: 'cast', clock: 5 }); game.light.charge = 100; game.player.health = 100;");
+    await seen();
+    await keep('shroud');
+    await key('KeyR', 'r');
+    check('R tears its shroud', (await peek('game.herald.shroud')) === false, await peek('game.toast.text'));
+    await set("Object.assign(game.herald, { shroud: false, phase: 3, health: 1, state: 'dazed', clock: 6, open: true }); Object.assign(game.player, { x: game.herald.x - 55, y: game.herald.y, health: 100 });");
+    await seen();
+    await click(700, 380);
+    await page.wait(200);
+    check('and the sword ends it', (await peek('game.heraldBeaten')) === true, await peek('game.toast.text'));
+    await set('Object.assign(game.player, { x: 5180, y: 1284 });');
+    await seen();
+    await key('KeyE', 'e');
+    check('then the last beacon wins the voyage', (await peek('game.over')) === 'won' && (await peek('screen')) === 'over', await peek('screen'));
   },
   async ends() {
     for (const [name, bonus] of [['won', true], ['wonlate', false]]) {

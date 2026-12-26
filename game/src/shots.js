@@ -1,4 +1,4 @@
-// Scenes for screenshots (?shot=dodge, parry, king, beacon, walk, sail, ember, temple, guard, keeper, night, dawn, won or wonlate): each sets a moment of a voyage, then plays it on
+// Scenes for screenshots (?shot=dodge, parry, king, beacon, walk, sail, ember, temple, guard, keeper, night, dawn, lantern, shades, herald, storm, fishing, won or wonlate): each sets a moment of a voyage, then plays it on
 // with the game's own step and controls, so what is photographed is the running game. Each returns where the
 // camera looks: yaw along the map (0 is east, a quarter turn is south), pitch down, zoom out.
 (() => {
@@ -176,6 +176,7 @@ const SCENES = {
     return { yaw: -1.12, pitch: 0.05, zoom: 1.5 };
   },
   won(game, clock = 576) {
+    game.finale = false; // the ending is what is wanted, not the fight before it
     light(game, ['harbor', 'fern', 'moss', 'shell', 'dune', 'ash']);
     game.trials.braziers.find((b) => b.id === 'ember-west').lit = true;
     game.trials.pairLeft = 3;
@@ -188,6 +189,103 @@ const SCENES = {
   /** The last beacon on the second night: a win all the same, without the First Night bonus. */
   wonlate(game) {
     return SCENES.won(game, FIRST_NIGHT + Isles.CYCLE + 100);
+  },
+  /** Under sail by night between two burning beacons: the Great Lantern's light, and what circles outside it. */
+  lantern(game) {
+    light(game, ['harbor', 'moss', 'shell']);
+    Object.assign(game.player.bag, { oil: 2, bread: 2, coins: 64, glimmer: 2, lamp: 1, hull: 1, wood: 1, cargo: 1 });
+    Object.assign(game.tasks, { key: 'done', frames: 'active', shells: 'done' });
+    game.quests.clock = FIRST_NIGHT + 95;
+    game.quests.chosen = 'ash';
+    game.taught = game.light.warned = true;
+    Object.assign(game.boat, { x: 3040, y: 2270, heading: -1.0 });
+    Object.assign(game.player, { x: 3040, y: 2270, aboard: true });
+    game.light.charge = 82;
+    game.creatures = [];
+    play(game, 0.7, { moveX: 0.4, moveY: -0.9 });
+    for (const [a, out] of [[0.1, 1], [0.8, 1], [-2.8, 1], [-2.3, 1]]) Isles.raise(game, game.light.radius * out + 44, a);
+    game.light.lunge = 0.9;
+    play(game, 1.3, {});
+    announce(game, 'Gloomfins circle the light: press R to flare the lantern');
+    return { yaw: -1.0, pitch: 0.3, zoom: 1.5, shift: 0 };
+  },
+  /** On foot in the woods by night: shades at the edge of the lantern's light. */
+  shades(game) {
+    light(game, ['harbor']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 30, glimmer: 1 });
+    game.quests.clock = FIRST_NIGHT + 95;
+    game.quests.chosen = 'moss';
+    game.light.warned = true;
+    Object.assign(game.player, { x: 1420, y: 1795 });
+    game.creatures = [];
+    game.light.charge = 70;
+    play(game, 0.6, { moveX: -1, moveY: 0.1 });
+    for (const a of [2.5, -2.6, 3.4, -1.7]) Isles.raise(game, game.light.radius + 34, a);
+    game.light.lunge = 0.7;
+    play(game, 1.1, {});
+    return { yaw: 3.05, pitch: 0.3, zoom: 1.35 };
+  },
+  /** The last fight: the Storm Herald in the Sun Temple's court, calling lightning down. */
+  herald(game) {
+    light(game, ['harbor', 'ash', 'moss', 'shell', 'dune', 'ember']);
+    Object.assign(game.player.bag, { oil: 2, bread: 3, coins: 96, heart: 1, wind: 1, boots: 1, glimmer: 4, lamp: 2 });
+    Object.assign(game.tasks, { key: 'done', slimes: 'done', parcel: 'done', shells: 'done' });
+    game.quests.clock = FIRST_NIGHT - 12;
+    game.quests.chosen = 'fern';
+    game.taught = game.light.warned = true;
+    game.creatures = [];
+    const { player } = game;
+    Object.assign(player, { x: 4270, y: 1330, maxHealth: 140, health: 104, stamina: 100 });
+    Object.assign(game.weather, { kind: 'storm', storm: 1, rain: 1 });
+    play(game, 2.6, {});
+    const h = game.herald;
+    Object.assign(h, { x: 4335, y: 1195, phase: 3, health: 14, state: 'drift', clock: 0, turn: 0, bolts: [] });
+    Object.assign(player, { x: 4330, y: 1300 });
+    play(game, 0.5, {});
+    play(game, 0.42, { moveX: -1, moveY: 0.1 });
+    playUntil(game, () => h.bolts.some((b) => b.fallen), () => ({ moveX: -0.9, moveY: -0.3 }));
+    step(game, { ...NO_CONTROLS, attack: true, aim: towards(player, h) });
+    play(game, 0.09, {});
+    Object.assign(h, { x: 4320, y: 1185 });
+    game.weather.flash = 0.3;
+    announce(game, '');
+    return { yaw: -1.3, pitch: 0.22, zoom: 1.2, shift: -0.12 };
+  },
+  /** Sailing into a storm at dusk, with Shell Light burning through the rain. */
+  storm(game) {
+    light(game, ['harbor', 'shell']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 41, wood: 1, hull: 1, cargo: 1 });
+    Object.assign(game.tasks, { frames: 'active' });
+    game.quests.clock = 560;
+    game.quests.chosen = 'ash';
+    game.creatures = [];
+    game.light.warned = true;
+    Object.assign(game.weather, { kind: 'storm', left: 60, storm: 1, rain: 1, windAngle: 0.9, nextFlash: 99 });
+    Object.assign(game.boat, { x: 2560, y: 2010, heading: -0.45 });
+    Object.assign(game.player, { x: 2560, y: 2010, aboard: true });
+    play(game, 1.6, { moveX: 0.9, moveY: -0.42 });
+    Object.assign(game.weather, { flash: 0.72, strike: { x: game.player.x + 1500, y: game.player.y + 260, at: game.time } });
+    announce(game, 'Wind and waves push your boat. Lit beacons reach further in a storm');
+    return { yaw: -0.5, pitch: 0.16, zoom: 1.1, shift: 0.03 };
+  },
+  /** A fish on the line in the harbour shallows, and friends asking for deliveries. */
+  fishing(game) {
+    light(game, ['harbor']);
+    Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 34, fish: 2, wood: 1, glimmer: 1, cargo: 1 });
+    Object.assign(game.tasks, { frames: 'active', shells: 'active' });
+    game.catchWorth = 12;
+    game.quests.clock = 415;
+    game.quests.chosen = 'shell';
+    game.creatures = [];
+    Object.assign(game.player, { x: 2520, y: 1678 });
+    play(game, 0.01, { interact: true });
+    playUntil(game, (g) => g.fishing?.state === 'bite');
+    if (game.fishing) game.fishing.fish = 'sunfish';
+    play(game, 0.01, { interact: true });
+    if (game.fishing) Object.assign(game.fishing, { pulls: 1, zone: 0.42, mark: 0.3, way: 1 });
+    play(game, 0.26, {});
+    announce(game, '');
+    return { yaw: 0.02, pitch: 0.24, zoom: 1.0, shift: -0.08 };
   },
   /** Lantern Village by night: lamps, windows and fireflies. */
   night(game) {

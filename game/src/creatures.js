@@ -93,6 +93,15 @@ function daze(c, x, y) {
   c.pushY = Math.sin(away) * 230;
 }
 
+/** Leaves a creature blinking in a flare of light: it stops for a moment and is open to the sword. */
+function dazzle(c, x, y) {
+  const away = Math.atan2(c.y - y, c.x - x);
+  enter(c, 'dazed', 1.5);
+  c.open = true;
+  c.pushX = Math.cos(away) * 300;
+  c.pushY = Math.sin(away) * 300;
+}
+
 /** The attack a creature would start now, or null. The King Crab takes its slam and its charge in turn. */
 function nextMove(c, gap, creatures) {
   if (c.rested > 0) return null;
@@ -107,7 +116,8 @@ function nextMove(c, gap, creatures) {
 
 /**
  * Moves every creature. `on.cue(creature)` is called as a blow glints, and `on.blow(creature, move, near)` as it lands;
- * a charge that touches the player also calls it, once. `night` makes them bolder.
+ * a charge that touches the player also calls it, once. `night` makes them bolder, except that nothing which roams hunts by night where
+ * `on.lit(x, y)` says a beacon shines.
  */
 function stepCreatures(creatures, world, player, dt, random, night, on) {
   for (const c of creatures) {
@@ -123,7 +133,7 @@ function stepCreatures(creatures, world, player, dt, random, night, on) {
     const gap = Math.hypot(dx, dy);
     const strayed = Math.hypot(c.x - c.homeX, c.y - c.homeY);
     const homeward = Math.hypot(player.x - c.homeX, player.y - c.homeY);
-    const chasing = !player.aboard && gap < kind.sight * (night ? NIGHT.sight : 1) && strayed < 380 && (!c.guards || homeward < LEASH);
+    const chasing = !player.aboard && gap < kind.sight * (night ? NIGHT.sight : 1) && strayed < 380 && (!c.guards || homeward < LEASH) && !(night && !c.guards && on.lit?.(player.x, player.y));
     let speed = 0;
     if (c.state === 'roam') {
       if (chasing) {
@@ -196,5 +206,5 @@ function strikeCreature(creature, x, y, power = 1) {
 /** The creatures still guarding a chest or beacon, by its id. */
 const guardsOf = (game, id) => game.creatures.filter((c) => c.guards === id);
 
-Object.assign(Isles, { KINDS, NIGHT, MOVES, GLINT, glinting, blowIn, daze, guardsOf, createCreatures, createCreature, stepCreatures, strikeCreature });
+Object.assign(Isles, { KINDS, NIGHT, MOVES, GLINT, glinting, blowIn, daze, dazzle, guardsOf, createCreatures, createCreature, stepCreatures, strikeCreature });
 })();

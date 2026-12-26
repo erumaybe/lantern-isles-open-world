@@ -35,6 +35,11 @@ const orderText = (trials) => trials.order.map((s) => SIGN_NAMES[s]).join(', ');
 /** Lights a brazier, and the beacon it belongs to when that completes the trial. Returns what to say. */
 function lightBrazier(game, brazier) {
   const { trials } = game;
+  const [id, name] = brazier.group === 'temple' ? ['fern', 'Fern Light'] : ['ember', 'Ember Light'];
+  if (Isles.heraldBars(game, id)) {
+    game.sounds.push('wrong');
+    return `The Storm Herald's wind blows it out! Beat the Herald to win ${name}`;
+  }
   if (brazier.group === 'temple') {
     if (trials.order[litIn(trials, 'temple')] !== brazier.sign) {
       for (const b of groupOf(trials, 'temple')) b.lit = false;
@@ -114,6 +119,20 @@ function toOil(game, beacon) {
  * `help`, said when someone tries too soon; and `step`, the next place to go for it: {x, y, hint}.
  */
 function trialOf(game, beacon) {
+  const trial = ownTrial(game, beacon);
+  // The last beacon's Herald comes after what the beacon itself asks, or before it where that is done by fire bowls.
+  if (!Isles.heraldBars(game, beacon.id) || !(trial.ready || ['fern', 'ember'].includes(beacon.id))) return trial;
+  const h = game.herald;
+  const arena = h ?? Isles.arenaOf(beacon);
+  return {
+    ready: false,
+    need: h ? `Storm Herald ${h.health}/${Isles.HERALD.health}` : 'The Storm Herald guards it',
+    help: 'The Storm Herald guards the last beacon. Beat it first',
+    step: { x: arena.x, y: arena.y, name: 'Storm Herald', hint: h?.shroud ? 'Flare your lantern close by: R' : 'Dodge the lightning, then strike', foe: h },
+  };
+}
+
+function ownTrial(game, beacon) {
   const { player, trials, tasks, loot } = game;
   const { bag } = player;
   const door = (hint) => ({ x: beacon.x, y: beacon.y + 34, hint });
