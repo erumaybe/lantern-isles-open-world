@@ -1,5 +1,5 @@
 // Plays the running page with real key and mouse events in headless Chrome and checks what happens.
-// Pictures go to out/check/. Run: node tools/browser-check.mjs [play | combat | quests | sail | quality | ends] [port]
+// Pictures go to out/check/. Run: node tools/browser-check.mjs [play | combat | folk | quests | sail | quality | ends] [port]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openBrowser } from './browser.mjs';
 
@@ -132,6 +132,30 @@ const PARTS = {
     await key('Escape', 'Escape');
     check('Esc closes the map too', (await peek('screen')) === 'play', await peek('screen'));
   },
+  async folk() {
+    await start('?seed=1');
+    await key('Enter', 'Enter');
+    check('the voyage opens with where to go', (await peek('game.toast.text')).includes('golden trail'), await peek('game.toast.text'));
+    await page.wait(2500);
+    check('the camera settles behind the hero', (await peek('Math.abs(look.shift)')) < 0.01 && (await peek('look.zoom')) === 1, await peek('[look.shift, look.zoom]'));
+    await key('KeyH', 'h');
+    await keep('keys-hidden');
+    await key('KeyH', 'h');
+    await page.evaluate('(({ game }) => { game.creatures.length = 0; Object.assign(game.player, { x: 2428, y: 1500 }); })(Isles.peek())');
+    await seen();
+    await key('KeyE', 'e');
+    check('E talks to Wren', (await peek('game.dialog?.id')) === 'wren', await peek('game.dialog?.who'));
+    await keep('wren');
+    await key('KeyE', 'e');
+    check('and takes the shell hunt', (await peek('game.tasks.shells')) === 'active', await peek('game.toast.text'));
+    await page.evaluate('(({ game }) => { Object.assign(game.player, { x: 1450, y: 1320 }); game.player.bag.shells = 5; })(Isles.peek())');
+    await page.wait(500);
+    check('the falls are discovered', (await peek("game.found.has('falls')")) === true, await peek('game.toast.text'));
+    await keep('falls');
+    await page.evaluate("(({ game, look }) => { game.tasks.shells = 'done'; Object.assign(game.player, { x: game.boat.x, y: game.boat.y, aboard: true }); game.quests.clock = 690; look.set = false; })(Isles.peek())");
+    await page.wait(900);
+    await keep('lanterns');
+  },
   async quests() {
     await start('?seed=3');
     await key('Enter', 'Enter');
@@ -246,7 +270,8 @@ const PARTS = {
     await key('Enter', 'Enter');
     for (const [name, before, phase, day] of [['night', 647.5, 'Night', 1], ['old-deadline', 719.5, 'Night', 1], ['dawn', 899.5, 'Dawn', 2], ['next-day', 1019.5, 'Day', 2]]) {
       await page.evaluate(`(({ game }) => { game.quests.clock = ${before}; game.toast.age = 9; })(Isles.peek())`);
-      await page.wait(1300);
+      // Until a second of the voyage has passed, however slowly this computer draws while it changes level.
+      for (let i = 0; i < 60 && (await peek('game.quests.clock')) < before + 1; i++) await page.wait(100);
       const now = await peek('[screen, game.over, Isles.timeOfDay(game.quests.clock).phase, Isles.timeOfDay(game.quests.clock).day]');
       check(`${name}: play goes on`, JSON.stringify(now) === JSON.stringify(['play', null, phase, day]), now);
       await keep(name);

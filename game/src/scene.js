@@ -5,19 +5,20 @@ const Isles = (globalThis.Isles ??= {});
 const THREE = globalThis.THREE;
 const { createBoatModel, createCreatureModel, createKit, createPerson, createSea, createSky, createTerrain, flankAt, hourAt, plain, shared, solid, leafy, leafyFar, lamplight, fire, shapes } = Isles;
 const { createAtmosphere, createPoints, createTrialView, createUltra, duskOf, lower, setRich, tierOf, PILGRIM, PILGRIM_LOOK } = Isles;
+const { createGulls, fallsWater, TOWNSFOLK } = Isles;
 const { ELDER, MARKET, HERO, KEEPER, VILLAGERS, LAMP_HEIGHT, SCENERY_MODELS } = Isles;
 
 const FOV = 58;
 const HAZE = 4100; // how far one sees before the air turns to horizon
 const NIGHT_HAZE = 2700; // and how far in the deep of the night
 const SQUARE = 550; // scenery is drawn in squares this wide
-const LAMP_POSTS = [[1770, 1470], [2085, 1545], [1745, 1575], [1962, 1412], [2395, 1535], [2500, 1545]];
+const LAMP_POSTS = [[1770, 1470], [2085, 1545], [1745, 1575], [1962, 1412], [2405, 1632], [2560, 1572]];
+const LOOKS = { wren: VILLAGERS[2], tilda: VILLAGERS[1], bram: VILLAGERS[4], fen: VILLAGERS[3] };
 const PEOPLE = [
   { ...ELDER, look: KEEPER, facing: -0.5 },
   { x: MARKET.x + 4, y: MARKET.y - 22, look: VILLAGERS[0], facing: 1.6, fixed: true },
   { ...PILGRIM, look: PILGRIM_LOOK, facing: 1.2 },
-  { x: 1775, y: 1405, look: VILLAGERS[1], facing: 0.2 },
-  { x: 2092, y: 1455, look: VILLAGERS[0], facing: 3 },
+  ...TOWNSFOLK.map((v) => ({ ...v, look: LOOKS[v.id] })),
 ];
 /** The ladder of levels, from High's full beauty to what an old laptop can draw: pixels, shadow map, how often it is redrawn, reach of the grass, lamps, reach of the finer trees. */
 const LEVELS = [
@@ -71,6 +72,7 @@ function createView(canvas, world) {
   const halo = haloTexture();
   const trials = createTrialView(scene, world, halo);
   const air = createAtmosphere(scene, world, LAMP_POSTS, halo);
+  const gulls = createGulls(scene);
   const trail = createTrail(scene, world);
   const loot = createLootView(scene, world);
   const sparkle = createSparkle(scene, world);
@@ -163,6 +165,7 @@ function createView(canvas, world) {
     look.yaw += dx * 0.0052;
     look.pitch = Math.max(-0.12, Math.min(1.25, look.pitch + dy * 0.004));
     look.free = 0;
+    if (look.settle) look.settle.pitch = look.pitch;
   }
   const zoomBy = (k) => (look.zoom = Math.max(0.6, Math.min(1.9, look.zoom * k)));
 
@@ -170,6 +173,8 @@ function createView(canvas, world) {
   function wallAt(x, y) {
     for (const h of world.houses) if (Math.hypot(h.x - x, h.y - y) < 66) return 140;
     for (const b of world.beacons) if (Math.hypot(b.x - x, b.y - 20 - y) < 44) return 300;
+    if (Math.hypot(world.cliff.x - x, world.cliff.y - y) < 130) return 190;
+    if (Math.hypot(world.sights[1].x - x, world.sights[1].y - y) < 56) return 200;
     if (Math.abs(x - 4270) < 158 && Math.abs(y - 945) < 86) return 240;
     return flankAt(world.volcano, x, y) + 10;
   }
@@ -177,6 +182,12 @@ function createView(canvas, world) {
   function follow(game, dt) {
     const { player, boat: hull } = game;
     look.free += dt;
+    if (look.settle) {
+      const k = ease(2.6, dt);
+      look.pitch += (look.settle.pitch - look.pitch) * k;
+      look.shift *= 1 - k;
+      if (Math.abs(look.shift) < 0.001) Object.assign(look, { shift: 0, settle: null });
+    }
     const moving = player.aboard ? hull.speed > 30 : player.moving;
     if (moving && look.free > 1.4) {
       // Drift round behind the way they go, but let someone run towards the camera.
@@ -268,6 +279,8 @@ function createView(canvas, world) {
     terrain.update(camera, draws.grass);
     still.update(camera, draws.fine, draws.rich);
     air.update(hour, time);
+    gulls.update(hour, time);
+    still.falls.light(hour);
     for (const { glow } of glows) glow.material.opacity = hour.dark * (0.72 + 0.06 * Math.sin(time * 9));
     tops.update(game, hour, camera);
     trials.update(game);
@@ -280,6 +293,8 @@ function createView(canvas, world) {
     for (const f of game.effects.flares) flares.add(f.x, world.footingAt(f.x, f.y) + f.z, f.y, f.size, f.age / f.life, f.color);
     flares.end();
     for (const f of folk) {
+      f.person.root.visible = Math.hypot(player.x - f.x, player.y - f.y) < 1000;
+      if (!f.person.root.visible) continue;
       const near = !f.fixed && Math.hypot(player.x - f.x, player.y - f.y) < 170;
       const wanted = near ? Math.atan2(player.y - f.y, player.x - f.x) : f.facing;
       f.turn += turnTo(f.turn, wanted) * (dt === 0 ? 1 : ease(5, dt));
@@ -308,6 +323,7 @@ function createView(canvas, world) {
     const speed = hull.speed / 330;
     boat.root.rotation.set(Math.sin(time * 1.1) * 0.045 + motion.heel, -hull.heading, Math.sin(time * 1.5 + 1) * 0.025 + speed * (0.045 + 0.02 * Math.sin(time * 2.6)), 'YXZ');
     wake.update(hull, speed);
+    boat.garland.visible = game.tasks.shells === 'done';
     boat.trim(player.aboard ? hull.sail : 0.15, time);
     if (player.aboard) {
       const { x, y, z } = boat.helm;
@@ -389,7 +405,7 @@ function createView(canvas, world) {
     }
     for (const b of game.trials.braziers) if (b.lit) add(b.x, world.heightAt(b.x, b.y) + 70, b.y + 10, 150 + hour.dark * 420, 340, '#ff9a3c');
     if (hour.dark > 0.02) {
-      for (const [x, y] of LAMP_POSTS) add(x, world.heightAt(x, y) + 80, y, hour.dark * 85, 330, '#ffb866');
+      for (const [x, y] of LAMP_POSTS) add(x, world.heightAt(x, y) + 80, y, hour.dark * 62, 330, '#ffb866');
       if (!player.aboard) add(player.x, heroHeight + 40, player.y, hour.dark * 60, 260, '#ffcf8a');
       else add(hull.x, 60, hull.y, hour.dark * 90, 300, '#ffcf8a');
       for (const h of world.houses) add(h.x, world.heightAt(h.x, h.y) + 50, h.y + 60, hour.dark * 45, 220, '#ffb866');
@@ -417,6 +433,13 @@ function createView(canvas, world) {
     look.shift = options.shift ?? 0;
     look.free = 99;
     look.set = false;
+    look.settle = null;
+  }
+
+  /** Eases from wherever the camera is to its usual place behind the hero. */
+  function glide() {
+    look.zoom = 1;
+    look.settle = { pitch: 0.3 };
   }
 
   /** Whether Mount Cinder stands between the camera and a place beyond it. */
@@ -439,7 +462,7 @@ function createView(canvas, world) {
     return { x: (spot.x * 0.5 + 0.5) * size.w, y: (0.5 - spot.y * 0.5) * size.h, far, behind: false };
   }
 
-  return { draw, drawLess, setQuality, quality: () => (tier.ultra ? 'ultra' : tier.level), orbit, zoomBy, aim, project, look, renderer };
+  return { draw, drawLess, setQuality, quality: () => (tier.ultra ? 'ultra' : tier.level), orbit, zoomBy, aim, glide, project, look, renderer };
 }
 
 /** How much each kind varies in girth, in height, and how far it leans. */
@@ -506,6 +529,15 @@ function buildStill(scene, world) {
   put(Isles.temple(), 4270, 945);
   put(Isles.market(), MARKET.x, MARKET.y);
   put(Isles.well(), 1900, 1492, 0.3);
+  for (const s of world.stalls) put(s.id === 'fish' ? Isles.fishStall() : Isles.fruitStall(), s.x, s.y, Math.PI / 2 - s.turn);
+  const tower = world.sights.find((s) => s.id === 'tower');
+  put(Isles.watchtower(), tower.x, tower.y, -2.2);
+  const [cliff, pond] = [world.cliff, world.ponds[0]];
+  put(Isles.fallsCliff(), cliff.x, cliff.y, Math.PI / 2 - cliff.turn);
+  const falls = fallsWater(world.heightAt(cliff.x, cliff.y) - world.heightAt(pond.x + pond.rx * 1.12, pond.y) + 5);
+  falls.root.position.set(cliff.x, world.heightAt(cliff.x, cliff.y), cliff.y);
+  falls.root.rotation.y = Math.PI / 2 - cliff.turn;
+  scene.add(falls.root);
   for (const [x, y] of LAMP_POSTS) put(Isles.lampPost(), x, y);
   for (const b of world.beacons) put(Isles.lighthouse(b.island), b.x, b.y - 20);
   for (const d of world.docks) put(Isles.dock(175, world.deck), d.shore.x, d.shore.y, -Math.atan2(d.dy, d.dx), 0);
@@ -549,7 +581,7 @@ function buildStill(scene, world) {
       scene.add(square.rich);
     }
   }
-  return { update, setUltra };
+  return { update, setUltra, falls };
 }
 
 /** The lamp rooms: dark glass, or a burning lamp with its halo and two turning beams. */
@@ -703,7 +735,7 @@ function createTrail(scene, world) {
 
 /** Chests and things to pick up. */
 function createLootView(scene, world) {
-  const shapesOf = { oil: Isles.flask, bread: Isles.bread, crate: Isles.crate, key: Isles.lostKey };
+  const shapesOf = { oil: Isles.flask, bread: Isles.bread, crate: Isles.crate, key: Isles.lostKey, shells: Isles.moonShell };
   const shown = new Map();
   const coinShape = Isles.coin().build().glow;
   const coins = new THREE.InstancedMesh(coinShape, new THREE.MeshBasicMaterial({ vertexColors: true }), 400);

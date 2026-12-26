@@ -32,6 +32,12 @@ function createAtmosphere(scene, world, lampPosts, halo) {
     const a = random() * 6.283;
     add(FIREFLY, p.x + Math.cos(a) * p.rx * (0.7 + random() * 0.5), ground(p.x + p.rx * 1.12, p.y) + 10 + random() * 34, p.y + Math.sin(a) * p.ry * (0.7 + random() * 0.6), 3.4, 0.5 + random() * 0.5);
   }
+  // Mist where the falls meet the pond.
+  const { cliff } = world;
+  for (let i = 0; i < 16; i++) {
+    const [out, side] = [66 + random() * 26, (random() - 0.5) * 76];
+    add(SMOKE, cliff.x + Math.cos(cliff.turn) * out - Math.sin(cliff.turn) * side, ground(cliff.x, cliff.y) - 4, cliff.y + Math.sin(cliff.turn) * out + Math.cos(cliff.turn) * side, 34, 0.24);
+  }
   for (const p of world.props) if (p.kind === 'bush' && random() < 0.5) add(FIREFLY, p.x + 16, ground(p.x, p.y) + 24 + random() * 22, p.y + 12, 3.4, 0.4 + random() * 0.6);
   const v = world.volcano;
   for (let i = 0; i < 90; i++) add(EMBER, v.x + (random() - 0.5) * 90, ground(v.x, v.y) + v.height - 34, v.y + (random() - 0.5) * 90, 5 + random() * 6, 0.09 + random() * 0.1);

@@ -43,6 +43,16 @@ const LANDMARKS = [
   { id: 'volcano', name: 'Mount Cinder', kind: 'volcano', x: 3050, y: 3170, lift: 530, clear: 330 },
 ];
 
+/** Old places to find for oneself (discoveries.js), named on the map too. */
+const SIGHTS = [
+  { id: 'falls', name: 'Fernveil Falls', kind: 'falls', x: 1290, y: 1330, lift: 205 },
+  { id: 'tower', name: 'Old Watchtower', kind: 'tower', x: 3790, y: 1545, lift: 335 },
+];
+/** The cliff the water falls from, on the pond's far shore; `turn` is the way it looks. The tower's door looks to the harbour. */
+const CLIFF = { x: 1166, y: 1231, turn: Math.atan2(80, 100) };
+/** The two small stalls: `turn` is the way their counter looks. */
+const STALLS = [{ id: 'fish', x: 2474, y: 1562, turn: -2.2 }, { id: 'fruit', x: 1976, y: 1602, turn: -1.75 }];
+
 /** Docks: `angle` picks the spot on the coast, `dx, dy` the way the planks run out to sea. */
 const DOCKS = [
   { id: 'green-dock', island: 'green', angle: 0.13, dx: 1, dy: 0 },
@@ -218,6 +228,9 @@ function createWorld() {
   addSolid(VOLCANO.x, VOLCANO.y, 245, 225);
   addSolid(1900, 1492, 26, 24); // the village well
   addSolid(2010, 1500, 46, 24); // the market stall
+  for (const s of STALLS) addSolid(s.x, s.y, 40, 34);
+  addSolid(SIGHTS[1].x, SIGHTS[1].y, 54, 54); // the watchtower
+  for (const along of [-105, -40, 40, 105]) addSolid(CLIFF.x - Math.sin(CLIFF.turn) * along, CLIFF.y + Math.cos(CLIFF.turn) * along, 58, 58);
 
   // ---- scenery
   const props = [];
@@ -249,12 +262,15 @@ function createWorld() {
   }
   // The court before the temple stays open, so that its signs can be read from every brazier.
   const inCourt = (p) => p.x > 4070 && p.x < 4480 && p.y > 1035 && p.y < 1400;
-  for (let i = props.length - 1; i >= 0; i--) if (inCourt(props[i])) props.splice(i, 1);
+  // Nothing grows through the sights, or between them and those who come to see them.
+  const inSight = (p) => Math.hypot(p.x - CLIFF.x, p.y - CLIFF.y) < 175 || Math.hypot(p.x - SIGHTS[1].x, p.y - SIGHTS[1].y) < 125 || STALLS.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < 80)
+    || Math.hypot(p.x - 1410, p.y - 1310) < 245 || Math.hypot(p.x - 2395, p.y - 1365) < 40 || (p.x > 2190 && p.x < 2340 && p.y > 1590 && p.y < 1800) || (p.kind === 'cactus' && Math.hypot(p.x - 3630, p.y - 1290) < 150); // the pond's near shore, and the first look at each harbour
+  for (let i = props.length - 1; i >= 0; i--) if (inCourt(props[i]) || inSight(props[i])) props.splice(i, 1);
   const girth = Object.fromEntries(Object.values(SCENERY).flatMap((s) => [...s.inner, ...s.shore]).map(([kind, r]) => [kind, r]));
   for (const p of props) if (girth[p.kind] > 0) addSolid(p.x, p.y, girth[p.kind], girth[p.kind]);
   const placed = [
     ['palm', 4060, 950], ['palm', 4480, 965], ['palm', 4100, 860], ['palm', 4450, 850], ['palm', 4560, 1350], ['palm', 4845, 1400], ['palm', 4640, 1310],
-    ['oak', 1590, 1500], ['oak', 2190, 1290], ['pine', 2210, 1650], ['bush', 1610, 1580], ['bush', 2170, 1580],
+    ['oak', 1590, 1500], ['oak', 2190, 1290], ['pine', 2130, 1735], ['bush', 1610, 1580], ['bush', 2170, 1580],
   ];
   for (const [kind, x, y] of placed) {
     props.push({ kind, x, y, size: 1.05, variant: 1 });
@@ -289,7 +305,7 @@ function createWorld() {
 
   // ---- the lie of the land: hills inland, level ground wherever something is built
   const level = [
-    { x: 1900, y: 1480, r: 330 }, { x: 4270, y: 980, r: 250 }, { x: VOLCANO.x, y: VOLCANO.y, r: 340 },
+    { x: 1900, y: 1480, r: 330 }, { x: 4270, y: 980, r: 250 }, { x: VOLCANO.x, y: VOLCANO.y, r: 340 }, { x: SIGHTS[1].x, y: SIGHTS[1].y, r: 90 }, { x: CLIFF.x, y: CLIFF.y, r: 130 },
     ...BEACONS.map((b) => ({ x: b.x, y: b.y - 20, r: 80 })), ...PONDS.map((p) => ({ x: p.x, y: p.y, r: p.rx + 30 })),
   ];
   /** Height of the bare ground over the sea; below zero it is sea bed. */
@@ -342,7 +358,7 @@ function createWorld() {
   const isBlocked = (x, y, radius) => solidsNear(x, y).some((s) => Math.hypot((x - s.x) / (s.rx + radius), (y - s.y) / (s.ry + radius)) < 1);
 
   return {
-    islands, islandById, docks, dockById, roads, lava, ponds: PONDS, houses: HOUSES, beacons: BEACONS, braziers: BRAZIERS, landmarks: LANDMARKS, volcano: VOLCANO, deck: DECK,
+    islands, islandById, docks, dockById, roads, lava, ponds: PONDS, houses: HOUSES, beacons: BEACONS, braziers: BRAZIERS, landmarks: [...LANDMARKS, ...SIGHTS], sights: SIGHTS, cliff: CLIFF, stalls: STALLS, volcano: VOLCANO, deck: DECK,
     props, decals, reefs, islandAt, nearestIsland, dockAt, isWalkable, isSea, inLava, nearRoad, pushOut, isBlocked, heightAt, footingAt,
   };
 }

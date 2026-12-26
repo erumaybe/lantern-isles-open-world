@@ -1,7 +1,8 @@
 // Loot: chests to open on land, and flasks, coins and floating crates picked up by touch.
 (() => {
 const Isles = (globalThis.Isles ??= {});
-const LOOT_NAMES = { oil: 'lamp oil', bread: 'bread', coins: 'coins', wind: 'Wind Charm', heart: 'the Ember', key: 'Lantern Key' };
+const { SHELL_SPOTS } = Isles;
+const LOOT_NAMES = { oil: 'lamp oil', bread: 'bread', coins: 'coins', wind: 'Wind Charm', heart: 'the Ember', key: 'Lantern Key', shells: 'moon shell' };
 
 const RELICS = { wind: 'Wind Charm: a faster boat!', heart: 'The Ember! It lights Ash Light, and warms your heart.' };
 
@@ -18,6 +19,8 @@ const CHESTS = [
   { x: 3000, y: 3540, gives: { oil: 1, coins: 12 }, guards: ['ember'] },
   { x: 3050, y: 3245, gives: { heart: 1, coins: 15 }, relic: true, guards: ['ember', 'ember'] },
   { x: 3900, y: 3480, gives: { oil: 1, bread: 1 }, guards: ['ember'] },
+  { x: 3722, y: 1590, gives: { bread: 1, coins: 15 } }, // at the foot of the watchtower
+  { x: 1300, y: 1214, gives: { bread: 1, coins: 12 } }, // beside the falls
 ];
 const PICKUPS = [
   { kind: 'oil', x: 960, y: 1000 }, { kind: 'key', x: 1430, y: 1090 },
@@ -40,6 +43,7 @@ function createLoot(world, random) {
       if (!world.isBlocked(spot.x, spot.y, 14) && world.isWalkable(spot.x, spot.y)) pickups.push({ kind: 'coins', ...spot, amount: 1 });
     }
   }
+  for (const [x, y] of SHELL_SPOTS) pickups.push({ kind: 'shells', x, y, amount: 1 });
   for (const [x, y] of CRATES) {
     if (world.isSea(x, y)) pickups.push({ kind: 'crate', x, y, amount: 1 });
   }

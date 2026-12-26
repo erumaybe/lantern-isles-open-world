@@ -1,7 +1,8 @@
-// The people with something to say: the Keeper, the merchant and the pilgrim, their short quests, and the talk box.
+// The people with something to say: the Keeper, the merchant, the pilgrim and the townsfolk (villagers.js), their short quests, and the talk box.
 // A talk is {id, who, text, options}; E takes the first option, 1 to 4 any of them, and walking away ends it.
 (() => {
 const Isles = (globalThis.Isles ??= {});
+const { goodbye: leave, shellQuestLine, TOWNSFOLK, villagerNews } = Isles;
 const { OIL_PRICE, BREAD_PRICE, BLADE_PRICE, ELDER, MARKET, PILGRIM } = Isles;
 
 const SLIMES_WANTED = 3;
@@ -11,16 +12,16 @@ const FOLK = [
   { id: 'keeper', who: 'The Keeper', x: ELDER.x, y: ELDER.y, reach: 72, z: 78, lines: keeperTalk },
   { id: 'merchant', who: 'The Merchant', x: MARKET.x, y: MARKET.y + 10, reach: 84, z: 104, lines: merchantTalk },
   { id: 'pilgrim', who: 'The Pilgrim', x: PILGRIM.x, y: PILGRIM.y, reach: 66, z: 78, lines: pilgrimTalk },
+  ...TOWNSFOLK,
 ];
 
 /** Each quest is 'new', 'active' or 'done'. */
-const createTasks = () => ({ key: 'new', slimes: 'new', parcel: 'new', slimesBeaten: 0 });
+const createTasks = () => ({ key: 'new', slimes: 'new', parcel: 'new', shells: 'new', slimesBeaten: 0 });
 
 function finish(game, text) {
   game.sounds.push('quest');
   return text;
 }
-const leave = (label) => ({ label, act: () => '', leaves: true });
 
 function keeperTalk(game) {
   const { tasks, player: { bag } } = game;
@@ -142,7 +143,8 @@ function hasNews(game, id) {
   const { tasks, player: { bag } } = game;
   if (id === 'keeper') return tasks.key === 'new' || bag.key > 0 || (tasks.key === 'done' && (tasks.slimes === 'new' || (tasks.slimes === 'active' && tasks.slimesBeaten >= SLIMES_WANTED)));
   if (id === 'merchant') return tasks.parcel === 'new';
-  return bag.parcel > 0;
+  if (id === 'pilgrim') return bag.parcel > 0;
+  return villagerNews(game, id);
 }
 
 /** Opens, or brings up to date, the talk with a person. */
@@ -182,6 +184,8 @@ function questLines(game) {
     lines.push({ text: done ? 'Keeper: claim your boots 3/3' : `Keeper: clear slimes ${tasks.slimesBeaten}/${SLIMES_WANTED}`, done, at: done ? ELDER : null });
   }
   if (tasks.parcel === 'active') lines.push({ text: 'Merchant: deliver parcel 0/1', done: false, at: PILGRIM });
+  const shells = shellQuestLine(game);
+  if (shells) lines.push(shells);
   return lines;
 }
 

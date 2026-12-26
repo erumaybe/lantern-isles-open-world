@@ -13,6 +13,7 @@ const { FIRST_NIGHT, isNight, timeOfDay } = Isles;
 const { createQuests, interactionFor, litCount, nextTarget } = Isles;
 const { createRouteFinder } = Isles;
 const { createTasks, createTrials, pickOption, stepTalk, stepTrials } = Isles;
+const { stepDiscoveries } = Isles;
 const { burst, createEffects, emit, flare, say, stepEffects } = Isles;
 
 const STEP = 1 / 60;
@@ -39,6 +40,7 @@ function createGame(seed) {
     quests: createQuests(world),
     trials: createTrials(world, random),
     tasks: createTasks(),
+    found: new Set(), // the sights discovered so far
     dialog: null, // the open talk, see folk.js
     effects: createEffects(),
     routes: createRouteFinder(world),
@@ -84,6 +86,7 @@ function step(game, controls, dt = STEP) {
 
   stepTrials(game, dt);
   stepTalk(game);
+  stepDiscoveries(game);
 
   game.interaction = game.dialog ? null : interactionFor(game);
   if (game.dialog && (controls.pick !== null || controls.interact)) act(game, () => pickOption(game, controls.pick ?? 0));
@@ -248,6 +251,10 @@ function take(game, pickup) {
   } else if (pickup.kind === 'key') {
     player.bag.key = 1;
     announce(game, 'The Lantern Key! The Keeper in the village will want it');
+  } else if (pickup.kind === 'shells') {
+    player.bag.shells += 1;
+    announce(game, `A moon shell! ${player.bag.shells} so far.${game.tasks.shells === 'new' ? ' Wren at the harbour collects them' : ''}`);
+    burst(effects, 'spark', pickup.x, pickup.y, 14, 14, 90, random);
   } else {
     player.bag[pickup.kind] += pickup.amount;
     say(effects, `+${pickup.amount} ${pickup.kind === 'coins' ? 'coin' : LOOT_NAMES[pickup.kind]}`, pickup.x, pickup.y, 40);

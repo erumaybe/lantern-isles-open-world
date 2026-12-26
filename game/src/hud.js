@@ -104,14 +104,14 @@ function drawDialog(ctx, game, view) {
   const { x, y, w, h, lines, options } = box;
   panel(ctx, x, y, w, h, { fill: 'rgba(28, 22, 46, 0.94)', edge: GOLD });
   write(ctx, game.dialog.who, x + 18, y + 30, 19, { color: GOLD, weight: 800 });
-  lines.forEach((line, i) => write(ctx, line, x + 18, y + 58 + i * 22, TALK_FONT, { color: '#ffffff' }));
+  lines.forEach((line, i) => writeIn(ctx, line, x + 18, y + 58 + i * 22, TALK_FONT, w - 34, { color: '#ffffff' }));
   options.forEach((o, i) => {
     ctx.beginPath();
     ctx.roundRect(o.x, o.y, o.w, o.h, 9);
     ctx.fillStyle = i === 0 ? 'rgba(255, 207, 74, 0.28)' : 'rgba(255, 255, 255, 0.08)';
     ctx.fill();
     keyCap(ctx, o.x + 5, o.y + 4, i === 0 ? 'E' : String(i + 1), 22, 28, true);
-    write(ctx, game.dialog.options[i].label, o.x + 42, o.y + 21, 15.5, { color: i === 0 ? '#ffe9a8' : '#f1ecff' });
+    writeIn(ctx, game.dialog.options[i].label, o.x + 42, o.y + 21, 15.5, o.w - 52, { color: i === 0 ? '#ffe9a8' : '#f1ecff' });
   });
   write(ctx, 'Press the key or click · walk away to leave', x + 18, y + h - 12, 13, { color: '#cfc8e6' });
 }
@@ -212,7 +212,7 @@ function drawStamina(ctx, player, y) {
 
 const SLOTS = [['oil', 'Oil'], ['bread', 'Bread'], ['coins', 'Coins'], ['wind', 'Wind'], ['heart', 'Ember']];
 /** Shown in the bag only while they are there. */
-const EXTRAS = [['key', 'Key'], ['flint', 'Flint'], ['parcel', 'Parcel'], ['boots', 'Boots'], ['blade', 'Blade']];
+const EXTRAS = [['key', 'Key'], ['flint', 'Flint'], ['parcel', 'Parcel'], ['boots', 'Boots'], ['blade', 'Blade'], ['shells', 'Shells']];
 
 function drawBag(ctx, game, view) {
   const { bag } = game.player;
@@ -233,7 +233,7 @@ function drawBag(ctx, game, view) {
     drawItem(ctx, item, sx + size / 2, y + 28);
     write(ctx, name, sx + size / 2, y + 61, 12, { align: 'center', color: '#e6dff7' });
     ctx.globalAlpha = 1;
-    if (['oil', 'bread', 'coins'].includes(item)) write(ctx, String(bag[item]), sx + size - 5, y + 23, 16, { align: 'right', weight: 800 });
+    if (['oil', 'bread', 'coins', 'shells'].includes(item)) write(ctx, String(bag[item]), sx + size - 5, y + 23, 16, { align: 'right', weight: 800 });
     if (item === 'bread') keyCap(ctx, sx + 3, y + 9, 'Q', 17, 17, true);
   });
 }
@@ -304,11 +304,22 @@ function drawItem(ctx, item, x, y) {
     ctx.moveTo(x - 6, y + 6);
     ctx.lineTo(x - 12, y + 12);
     ctx.stroke();
+  } else if (item === 'shells') {
+    for (let i = -2; i <= 2; i++) fill(i % 2 ? '#fff3ff' : '#bfe6ff', () => ctx.ellipse(x + Math.sin(i * 0.42) * 9, y + 8 - Math.cos(i * 0.42) * 10, 3.6, 10, i * 0.42, 0, TAU));
+    fill('#e9b8e8', () => ctx.roundRect(x - 6, y + 7, 12, 6, 3));
   } else heart(ctx, x, y + 2, 19, '#ff7a2c');
 }
 
+const HINTS_FOR = 120; // seconds the key list stays up by itself: by then the hands know it, and the view is worth more
+/** The key list, or once it is no longer needed a small reminder of how to bring it back. */
 function drawKeys(ctx, game, view) {
-  const keys = game.player.aboard ? [['WASD', 'Steer'], ['Drag', 'Look'], ['E', 'Go ashore']] : [['WASD', 'Walk'], ['Drag', 'Look'], ['Click', 'Attack'], ['Space', 'Dodge (i-frames)'], ['Right-click', 'Parry (time it!)'], ['E', 'Interact']];
+  if (!(view.help ?? game.time < HINTS_FOR)) {
+    panel(ctx, view.w - 132, view.h - 52, 116, 36);
+    keyCap(ctx, view.w - 123, view.h - 45, 'H', 22, 26, true);
+    write(ctx, 'Controls', view.w - 90, view.h - 29, 14.5);
+    return;
+  }
+  const keys = game.player.aboard ? [['WASD', 'Steer'], ['Drag', 'Look'], ['E', 'Go ashore'], ['H', 'Hide this']] : [['WASD', 'Walk'], ['Drag', 'Look'], ['Click', 'Attack'], ['Space', 'Dodge (i-frames)'], ['Right-click', 'Parry (time it!)'], ['E', 'Interact'], ['H', 'Hide this list']];
   const h = keys.length * 27 + 14;
   const [cap, w] = game.player.aboard ? [54, 176] : [88, 254];
   const x = view.w - w - 16;
@@ -354,5 +365,5 @@ function drawPointer(ctx, game, view, project, yaw) {
   ctx.restore();
 }
 
-Object.assign(Isles, { drawHud, taskHeight, dialogBox });
+Object.assign(Isles, { HINTS_FOR, drawHud, taskHeight, dialogBox });
 })();

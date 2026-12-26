@@ -290,6 +290,44 @@ for (const [kind, moves] of Object.entries(MOVES)) {
   for (let i = 0; i < 400 && f.player.health !== 60; i++) press(f, {});
   check('a faint at night costs coins, not the voyage', f.over === null && f.player.health === 60 && f.player.bag.coins === 6, f.toast.text);
 }
+
+// ---- the townsfolk, Wren's shells and the sights
+{
+  const { TOWNSFOLK, SHELLS_WANTED, DISCOVERY_COINS, questLines, hasNews } = globalThis.Isles;
+  for (const f of TOWNSFOLK) {
+    const g = quiet();
+    at(g, f.x, f.y + 24);
+    press(g);
+    check(`${f.who} stands on free ground and has something to say`, g.dialog?.id === f.id && g.dialog.text.length > 20 && !g.world.isBlocked(f.x, f.y, 8), g.dialog?.text);
+  }
+  const g = quiet();
+  const [wren] = TOWNSFOLK;
+  at(g, wren.x, wren.y + 24);
+  press(g);
+  press(g);
+  check('Wren gives the shell hunt', g.tasks.shells === 'active' && questLines(g).some((l) => l.text === `Wren: moon shells 0/${SHELLS_WANTED}`), questLines(g).map((l) => l.text));
+  const shells = g.loot.pickups.filter((p) => p.kind === 'shells');
+  check('every moon shell lies where one can walk', shells.length >= SHELLS_WANTED && shells.every((p) => g.world.isWalkable(p.x, p.y) && !g.world.isBlocked(p.x, p.y, 13) && !g.world.inLava(p.x, p.y)), shells.length);
+  for (const p of shells.slice(0, SHELLS_WANTED)) {
+    at(g, p.x, p.y);
+    press(g, {});
+  }
+  check('five shells are a reward waiting', g.player.bag.shells === SHELLS_WANTED && hasNews(g, 'wren'), g.toast.text);
+  const had = g.player.bag.coins;
+  at(g, wren.x, wren.y + 24);
+  press(g);
+  press(g);
+  check('Wren pays in coins and boat lanterns', g.tasks.shells === 'done' && g.player.bag.shells === 0 && g.player.bag.coins === had + 25 && !hasNews(g, 'wren'), g.toast.text);
+  for (const [name, x, y] of [['Fernveil Falls', 1430, 1330], ['Old Watchtower', 3790, 1630]]) {
+    const g = quiet();
+    const before = g.player.bag.coins;
+    at(g, x, y);
+    press(g, {});
+    check(`${name} is discovered`, g.toast.text.includes(name) && g.player.bag.coins === before + DISCOVERY_COINS, g.toast.text);
+    press(g, {});
+    check('and pays only once', g.player.bag.coins === before + DISCOVERY_COINS);
+  }
+}
 {
   await import('../game/src/quality.js');
   const { QUALITIES, tierOf, lower, known } = globalThis.Isles;

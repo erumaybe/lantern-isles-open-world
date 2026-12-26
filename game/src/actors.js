@@ -12,6 +12,9 @@ const KEEPER = { coat: '#7d5ba6', dark: '#634788', trim: '#e6cf8a', hat: '#ece7d
 const VILLAGERS = [
   { coat: '#cf7d56', dark: '#ab6342', trim: '#f3e4c8', hat: '#83593a', band: '#f3e4c8', scarf: '#f3e4c8', hair: '#46301f' },
   { coat: '#5fa474', dark: '#48855c', trim: '#f0dfa8', hat: '#e2d5ba', band: '#5fa474', scarf: '#efc766', hair: '#8c4a2c' },
+  { coat: '#e0a63f', dark: '#b98230', trim: '#fff3d6', hat: '#3f8fa0', band: '#fff3d6', scarf: '#d85a48', hair: '#2f2430' },
+  { coat: '#c9708a', dark: '#a4556e', trim: '#f6e3d0', hat: '#cdb98c', band: '#a4556e', scarf: '#8fc3a0', hair: '#e6e1da', beard: true },
+  { coat: '#4f6fb0', dark: '#3c568d', trim: '#ffd98a', hat: '#4a4456', band: '#ffcf4a', scarf: '#ffcf4a', hair: '#5a3a24', lantern: true },
 ];
 const PILGRIM_LOOK = { coat: '#ebdcbc', dark: '#d2bb8c', trim: '#b8694a', hat: '#d99a48', band: '#a8593a', scarf: '#3d9ca3', hair: '#523422', pack: true };
 const SKIN = '#f0bd95';
@@ -323,11 +326,15 @@ function createBoatModel() {
   flag.position.set(12, 152, 0);
   root.add(flag);
 
+  const garland = Isles.boatLanterns().mesh({ material: plain, light: Isles.fire });
+  garland.visible = false; // until Wren strings it up
+  root.add(garland);
+
   function trim(sail, time) {
     boom.rotation.y = 0.25 + sail * 0.55 + Math.sin(time * 1.4) * 0.03;
     flag.rotation.y = 0.5 + Math.sin(time * 5) * 0.25;
   }
-  return { root, trim, helm: { x: -40, y: 7, z: 4 } };
+  return { root, trim, garland, helm: { x: -40, y: 7, z: 4 } };
 }
 
 /** What a creature is painted with for the moment a sword bites. */

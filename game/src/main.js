@@ -6,12 +6,12 @@
 // window.__shotReady, for a screenshot.
 (() => {
 const Isles = (globalThis.Isles ??= {});
-const { createGame, NO_CONTROLS, step, STEP, createGround, createInput, createMaps, createView, createSound, tempo } = Isles;
+const { announce, createGame, NO_CONTROLS, step, STEP, createGround, createInput, createMaps, createView, createSound, tempo } = Isles;
 const { drawHud, dialogBox, drawLabels, drawEnding, drawPaused, drawQuality, drawTitle, known, qualityBoxes, readQuality, saveQuality, stageShot } = Isles;
 
 const BEST_KEY = 'lantern-isles-fastest'; // seconds, the fewer the better
 const MAX_FRAME = 0.1; // a longer stall is dropped, not replayed
-const TITLE_VIEW = { yaw: 0.09, pitch: 0.33, zoom: 1.05, shift: 0.17 }; // the title's hero stands right of its words
+const TITLE_VIEW = { yaw: 0.1, pitch: 0.27, zoom: 1.18, shift: 0.2 }; // the title's hero stands right of its words
 const HUD_H = 720; // the HUD is laid out on a screen this tall, whatever its size
 
 const params = new URLSearchParams(window.location.search);
@@ -97,6 +97,7 @@ function handle({ presses, click, drag, wheel }) {
   } else if (screen === 'over') {
     if (presses.has('confirm')) {
       game = newGame();
+      view.aim(TITLE_VIEW);
       begin();
     } else if (presses.has('pause')) screen = 'play';
   } else if (screen === 'paused') {
@@ -104,7 +105,8 @@ function handle({ presses, click, drag, wheel }) {
   } else if (screen === 'map') {
     if (presses.has('map') || presses.has('pause')) screen = 'play';
     else if (at && !(inside(mapBox, at) && chooseOnMap(at))) screen = 'play'; // a click on anything else closes it
-  } else if (presses.has('map') || (at && inside(miniBox, at))) screen = 'map';
+  } else if (presses.has('help')) hud.help = !(hud.help ?? game.time < Isles.HINTS_FOR);
+  else if (presses.has('map') || (at && inside(miniBox, at))) screen = 'map';
   else if (presses.has('pause')) screen = 'paused';
   else {
     if (drag.x || drag.y) view.orbit(drag.x, drag.y);
@@ -126,10 +128,12 @@ function chooseQuality(name) {
   Object.assign(pace, { ms: 0, frames: 0, calm: 20 });
 }
 
-/** Leaves the title or the ending for play, with the camera behind the hero. */
+/** Leaves the title or the ending for play: the camera glides down behind the hero, who is told where to go. */
 function begin() {
+  if (screen === 'title') game.time = 0; // the title's wait is not part of the voyage
   screen = 'play';
-  view.aim({ yaw: TITLE_VIEW.yaw });
+  view.glide();
+  announce(game, 'Welcome to Fernhollow! Follow the golden trail to Harbor Light');
 }
 
 /** A swing goes for the creature nearest the hero; with none in reach, the way the camera looks. */
@@ -225,7 +229,10 @@ function run() {
         saveBest(game.quests.wonAt);
       }
       ended = game.over !== null;
-    } else if (screen === 'title') game.time += dt;
+    } else if (screen === 'title') {
+      game.time += dt;
+      view.look.yaw = TITLE_VIEW.yaw + 0.05 * Math.sin(game.time * 0.16); // a slow look round the bay
+    }
     for (const name of game.sounds.splice(0)) sound.play(name);
     paint(dt);
     speak();
@@ -250,6 +257,7 @@ if (shot) {
   if (angle) {
     screen = game.over ? 'over' : 'play';
     view.aim(angle);
+    hud.help = false; // the key list is put away, as H does
   } else game.time = 2.4;
   paint(0);
   requestAnimationFrame(() => {

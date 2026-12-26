@@ -30,28 +30,45 @@ function button(ctx, x, y, w, text, time) {
   write(ctx, text, x + w / 2, y + 35, 21, { align: 'center', color: INK, weight: 800 });
 }
 
+/** What a voyage is, in three steps, and the keys it takes. */
+const VOYAGE = [
+  ['Follow the golden trail', 'It leads to the next lighthouse, over land and sea'],
+  ['Win each lighthouse its light', 'A fight, a puzzle, a lost key: no two ask the same'],
+  ['Explore along the way', 'Villagers, chests, moon shells, a waterfall, a ruin'],
+];
+const KEYS = [['WASD', 'Walk and sail'], ['Drag', 'Look around'], ['E', 'Talk or use'], ['M', 'Map'], ['Click', 'Swing sword'], ['Right-click', 'Parry the glint'], ['Space', 'Dodge roll'], ['Q', 'Eat bread']];
+
 function drawTitle(ctx, view, time, best) {
-  const g = ctx.createLinearGradient(0, 0, 560, 0);
-  g.addColorStop(0, 'rgba(24, 18, 48, 0.94)');
-  g.addColorStop(0.72, 'rgba(24, 18, 48, 0.8)');
+  const g = ctx.createLinearGradient(0, 0, 640, 0);
+  g.addColorStop(0, 'rgba(24, 18, 48, 0.95)');
+  g.addColorStop(0.68, 'rgba(24, 18, 48, 0.84)');
   g.addColorStop(1, 'rgba(24, 18, 48, 0)');
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 560, view.h);
-  title(ctx, 'LANTERN', 44, 112, 76);
-  title(ctx, 'ISLES', 44, 186, 76);
-  lantern(ctx, 322, 158, 66, true);
-  write(ctx, 'An open world of three islands and one sea', 46, 224, 18, { color: '#ffe9a8' });
-  write(ctx, 'YOUR TASK', 46, 276, 15, { color: GOLD, weight: 800 });
-  write(ctx, 'Light 7 lighthouse beacons.', 46, 304, 23, { weight: 800 });
-  write(ctx, 'Explore at your own pace - night will come and go.', 46, 331, 16.5);
-  write(ctx, 'Each one asks for something else.', 336, 371, 13, { color: '#ffe9a8' });
-  for (let i = 0; i < 7; i++) lantern(ctx, 60 + i * 42, 366, 32, i < 1 + (Math.floor(time * 1.5) % 7));
-  const keys = [['WASD', 'Walk and sail (or arrows)'], ['Drag', 'Turn the camera (wheel: zoom)'], ['E', 'Light, talk, open, board, go ashore'], ['Click', 'Swing your sword'], ['Space', 'Dodge roll (i-frames, costs stamina)'], ['Right-click', 'Parry: time it on the glint!'], ['M', 'Open the map (or click the minimap)'], ['Q', 'Eat bread to heal']];
-  keys.forEach(([key, what], i) => {
-    keyCap(ctx, 46, 392 + i * 25, key, 21, 84, true);
-    write(ctx, what, 142, 408 + i * 25, 15, { color: '#f1ecff' });
+  ctx.fillRect(0, 0, 640, view.h);
+  title(ctx, 'LANTERN', 44, 104, 74);
+  title(ctx, 'ISLES', 44, 176, 74);
+  lantern(ctx, 316, 149, 64, true);
+  write(ctx, 'Three islands, one sea, seven lights to bring back', 46, 214, 17, { color: '#ffe9a8' });
+  VOYAGE.forEach(([head, more], i) => {
+    const y = 236 + i * 54;
+    panel(ctx, 46, y, 430, 47, { fill: 'rgba(255, 255, 255, 0.07)', edge: 'rgba(255, 220, 140, 0.28)', radius: 11 });
+    ctx.beginPath();
+    ctx.arc(71, y + 23.5, 14, 0, Math.PI * 2);
+    ctx.fillStyle = GOLD;
+    ctx.fill();
+    write(ctx, String(i + 1), 71, y + 29.5, 17, { align: 'center', color: INK, weight: 900 });
+    write(ctx, head, 96, y + 20, 16.5, { weight: 800 });
+    write(ctx, more, 96, y + 38, 13.5, { color: '#d9d0f0' });
   });
-  button(ctx, 46, 600, 300, 'Press Enter or click', time);
+  for (let i = 0; i < 7; i++) lantern(ctx, 60 + i * 33, 424, 26, i < 1 + (Math.floor(time * 1.5) % 7));
+  write(ctx, 'No time limit', 476, 421, 14.5, { align: 'right', color: GOLD, weight: 800 });
+  write(ctx, 'day and night come and go', 476, 438, 12.5, { align: 'right', color: '#d9d0f0' });
+  KEYS.forEach(([key, what], i) => {
+    const [x, y] = [46 + (i % 2) * 222, 458 + Math.floor(i / 2) * 29];
+    keyCap(ctx, x, y, key, 22, 86, true);
+    write(ctx, what, x + 96, y + 16.5, 14.5, { color: '#f1ecff' });
+  });
+  button(ctx, 46, 594, 430, 'Begin: press Enter or click', time);
   if (best > 0) write(ctx, `Fastest voyage: all lit in ${clock(best)}`, 46, 684, 15, { color: '#cfc8e6' });
 }
 

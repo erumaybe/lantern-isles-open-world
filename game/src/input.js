@@ -6,7 +6,7 @@ const MOVE_KEYS = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
-const PRESS_KEYS = { KeyE: 'interact', KeyM: 'map', KeyQ: 'eat', KeyJ: 'attack', Space: 'dodge', KeyF: 'parry', Enter: 'confirm', Escape: 'pause', KeyP: 'pause', KeyN: 'mute', Digit1: 'pick1', Digit2: 'pick2', Digit3: 'pick3', Digit4: 'pick4' };
+const PRESS_KEYS = { KeyE: 'interact', KeyM: 'map', KeyH: 'help', KeyQ: 'eat', KeyJ: 'attack', Space: 'dodge', KeyF: 'parry', Enter: 'confirm', Escape: 'pause', KeyP: 'pause', KeyN: 'mute', Digit1: 'pick1', Digit2: 'pick2', Digit3: 'pick3', Digit4: 'pick4' };
 const DRAG_FROM = 6; // CSS pixels a press may wander and still be a click
 
 function createInput(surface) {

@@ -91,8 +91,7 @@ function outfit(material, { sway = 0, window = true, upright = false, rustle = f
         if (nearness < uSeeDepth) {
           float hole = 1.0 - smoothstep(uSeeRadius * 0.55, uSeeRadius, distance(gl_FragCoord.xy, uSeeAt));
           hole = max(hole, 1.0 - smoothstep(40.0, 95.0, nearness));
-          vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
-          float grain = mod(cell.x * 5.0 + cell.y * 7.0 + mod(cell.x * cell.y, 2.0) * 3.0, 16.0) / 16.0;
+          float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); // fine and even, so that it reads as glass
           if (hole * 0.94 > grain) discard;
         }`);
     }

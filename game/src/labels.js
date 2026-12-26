@@ -15,7 +15,7 @@ function drawLabels(ctx, game, view, project, quiet) {
   const free = (x, y, w, h) => {
     if (talk && x - w / 2 < talk.x + talk.w && y + h / 2 > talk.y) return false;
     if (x - w / 2 < 8 || x + w / 2 > view.w - 8 || y < 90 || y > view.h - 150) return false;
-    if (x - w / 2 < (quiet ? 540 : 334) && y < (quiet ? view.h : taskHeight(game) + 36)) return false;
+    if (x - w / 2 < (quiet ? 600 : 334) && y < (quiet ? view.h : taskHeight(game) + 36)) return false;
     if (x + w / 2 > view.w - 306 && y < 262) return false;
     if (x + w / 2 > view.w - 270 && y + h / 2 > view.h - 200) return false;
     return taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + 4 || Math.abs(t.y - y) > (t.h + h) / 2 + 3);

@@ -87,7 +87,7 @@ function interactionFor(game) {
   });
   for (const f of FOLK) {
     offer(f.x, f.y, f.reach, {
-      label: f.id === 'merchant' ? 'Trade' : `Talk to ${f.who.replace('The', 'the')}`, z: f.z, kind: 'talk', person: f.id,
+      label: f.id === 'merchant' ? 'Trade' : `Talk to ${f.who.replace('The ', 'the ')}`, z: f.z, kind: 'talk', person: f.id,
       act() {
         talkTo(game, f.id);
         return '';

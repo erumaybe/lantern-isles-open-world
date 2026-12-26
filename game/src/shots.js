@@ -26,19 +26,20 @@ const SCENES = {
   dodge(game) {
     light(game, []);
     Object.assign(game.player.bag, { oil: 1, bread: 2, coins: 14 });
-    game.tasks.key = 'active';
+    Object.assign(game.tasks, { key: 'active', shells: 'active' });
+    game.player.bag.shells = 2;
     game.quests.clock = 144;
     game.quests.chosen = 'harbor';
     game.taught = true;
     const { player } = game;
-    Object.assign(player, { x: 2404, y: 1462, facing: 0 });
-    const slime = createCreature('slime', 2464, 1446, game.random);
+    Object.assign(player, { x: 2330, y: 1412, facing: 0 });
+    const slime = createCreature('slime', 2388, 1410, game.random);
     slime.facing = Math.PI;
     game.creatures = [slime];
     playUntil(game, () => blowIn(slime) !== null && blowIn(slime) < 0.055);
-    step(game, { ...NO_CONTROLS, dodge: true, moveX: 0.25, moveY: 0.97 });
-    play(game, 0.23, {});
-    return { yaw: 0.38, pitch: 0.27, zoom: 1.35, shift: 0.03 };
+    step(game, { ...NO_CONTROLS, dodge: true, moveX: -0.1, moveY: 0.99 });
+    play(game, 0.34, {});
+    return { yaw: 0.19, pitch: 0.23, zoom: 1.22, shift: 0.06 };
   },
   /** A crab's claw meets the sword at the right moment. */
   parry(game) {
@@ -55,7 +56,7 @@ const SCENES = {
     game.creatures = [crab];
     playUntil(game, () => player.parried > 0, () => ({ parry: blowIn(crab) !== null && blowIn(crab) < 0.1, aim: towards(player, crab) }));
     play(game, 0.1, {});
-    return { yaw: 3.75, pitch: 0.24, zoom: 1.0, shift: 0.02 };
+    return { yaw: 3.5, pitch: 0.24, zoom: 1.1, shift: 0 };
   },
   /** Dune Light: the King Crab's slam is parried, and the sword answers. */
   king(game) {
@@ -68,7 +69,7 @@ const SCENES = {
     only(game, (c) => c.guards === 'dune');
     const [king] = game.creatures;
     const { player } = game;
-    Object.assign(player, { x: king.x - 88, y: king.y + 30, health: 68, stamina: 55 });
+    Object.assign(player, { x: king.x + 66, y: king.y + 64, health: 68, stamina: 55 });
     king.health = 13;
     playUntil(game, () => player.parried > 0, () => ({ parry: blowIn(king) !== null && blowIn(king) < 0.1, aim: towards(player, king) }));
     play(game, 1.15, {});
@@ -77,7 +78,7 @@ const SCENES = {
     play(game, 0.32, { moveX: Math.cos(aim), moveY: Math.sin(aim) });
     step(game, { ...NO_CONTROLS, attack: true, aim });
     play(game, 0.15, {});
-    return { yaw: -0.45, pitch: 0.3, zoom: 1.25, shift: 0 };
+    return { yaw: 3.5, pitch: 0.28, zoom: 1.35, shift: 0 };
   },
   /** Ash Light catches at night: its beams sweep under a dark sky, over the lava's glow. */
   beacon(game) {
@@ -163,6 +164,8 @@ const SCENES = {
     Object.assign(game.player, { x: 2728, y: 3132, maxHealth: 140, health: 126 });
     game.quests.clock = clock;
     game.quests.chosen = 'ash';
+    game.taught = true;
+    only(game, (c) => Math.hypot(c.x - 2728, c.y - 3132) > 700); // a quiet moment
     game.loot.chests.find((c) => c.gives.heart).open = true;
     play(game, 6.4, {});
     play(game, 0.01, { interact: true });

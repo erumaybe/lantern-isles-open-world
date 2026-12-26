@@ -47,6 +47,9 @@ function createMaps(ground, world) {
     drawVillage(ctx, px(1900), py(1430), unit);
     drawTemple(ctx, px(4270), py(960), unit);
     drawVolcano(ctx, px(3050), py(3040), unit);
+    const [falls, tower] = world.sights;
+    drawFalls(ctx, px(falls.x - 95), py(falls.y - 80), unit * 0.85);
+    drawTower(ctx, px(tower.x), py(tower.y), unit * 0.85);
     for (const b of quests.beacons) {
       ctx.fillStyle = INK;
       ctx.beginPath();
@@ -81,7 +84,7 @@ function createMaps(ground, world) {
     drawPlayerMark(ctx, px(player.x), py(player.y), player.facing, unit, player.aboard);
     if (big) {
       for (const i of world.islands) write(ctx, i.name.toUpperCase(), px(i.x), py(i.y + i.radiusAt(Math.PI / 2)) + 27, 17, { align: 'center', weight: 800 });
-      for (const l of world.landmarks) pill(ctx, px(l.x), py(l.y) + (l.id === 'volcano' ? 26 : 30), l.name, { size: 12 });
+      for (const l of world.landmarks) pill(ctx, px(l.x), py(l.y) + (l.id === 'volcano' ? 26 : l.id === 'falls' ? 20 : 30), l.name, { size: 12 });
       for (const b of quests.beacons) pill(ctx, px(b.x), py(b.y) - 28, b.name, { size: 12, fill: b.lit ? GOLD : undefined, color: b.lit ? INK : '#ffe9a8' });
     }
     ctx.restore();
@@ -134,6 +137,29 @@ function createMaps(ground, world) {
     ctx.lineTo(x, y - 5 * s);
     ctx.lineTo(x - 3 * s, y + 2 * s);
     ctx.fill();
+  }
+  function drawFalls(ctx, x, y, s) {
+    for (const [grow, rock, water] of [[1.6, INK, INK], [0, '#9a958d', '#e4fbff']]) {
+      ctx.fillStyle = rock;
+      ctx.beginPath();
+      for (const [dx, dy] of [[-12, 7], [-9, -5], [-3, -9], [5, -8], [10, -3], [12, 7]]) ctx.lineTo(x + (dx + Math.sign(dx) * grow) * s, y + (dy + Math.sign(dy) * grow) * s);
+      ctx.fill();
+      ctx.fillStyle = water;
+      ctx.fillRect(x - 3 * s, y - 7 * s, 6 * s, 15 * s);
+    }
+  }
+  function drawTower(ctx, x, y, s) {
+    for (const [grow, color] of [[1.6, INK], [0, '#dcc79c']]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [dx, dy] of [[-7, 9], [-6, -10], [-2, -10], [-1, -6], [2, -7], [3, -3], [6, -2], [7, 9]]) ctx.lineTo(x + (dx + Math.sign(dx) * grow) * s, y + (dy + Math.sign(dy) * grow) * s);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#d2574a';
+    ctx.fillRect(x - 5 * s, y - 17 * s, 8 * s, 5 * s);
+    ctx.fillStyle = INK;
+    ctx.fillRect(x - 6 * s, y - 17 * s, 1.4 * s, 9 * s);
+    ctx.fillRect(x - 2 * s, y + 3 * s, 4 * s, 6 * s);
   }
   function drawBoatMark(ctx, x, y, s) {
     ctx.strokeStyle = INK;
